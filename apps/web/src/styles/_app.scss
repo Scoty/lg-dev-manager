@@ -1093,3 +1093,11 @@ button.log-row:hover { background: var(--bg-hover); }
 .more-filters-check { width: 16px; display: inline-flex; justify-content: center; color: var(--primary); }
 .more-filters .dd-menu-item .tab-count { margin-left: auto; }
 .more-filters-foot { border-top: 1px solid var(--border); margin-top: 4px; padding: 8px 10px 4px; display: flex; justify-content: flex-end; }
+
+/* Theme menu (topbar): light, dark, match the system. */
+.theme-btn { position: relative; }
+.theme-auto-dot { position: absolute; right: 7px; bottom: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--bg-card); }
+.dd-menu.theme-menu { min-width: 260px; padding: 6px 0; }
+.theme-menu .dd-menu-item { align-items: flex-start; }
+.theme-menu-text { display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.theme-menu-hint { font-size: 11.5px; color: var(--t-muted); white-space: normal; max-width: 220px; line-height: 1.35; }

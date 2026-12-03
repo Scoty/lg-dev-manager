@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
+  the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site
+  with it. Before, the site read the system's setting only when it loaded, and never again once the old toggle had
+  been clicked. Choosing Match the system brings that back.
+
 ## 2.1.0 — 2026-11-18
 
 - **Litefin dev builds.** The Litefin page has a **Dev builds** tab with the 5 newest builds of Litefin's development

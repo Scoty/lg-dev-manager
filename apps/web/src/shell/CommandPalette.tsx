@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ICONS, type IconName } from './icons';
 import { useNav } from './useNav';
-import { toggleTheme } from '../lib/theme';
+import { setMode, toggleTheme } from '../lib/theme';
 import { useDevices } from '../devices/useDevices';
 import { setActiveDeviceId } from '../devices/store';
 
@@ -48,6 +48,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       }
     }
     list.push({ label: 'Toggle theme (light / dark)', section: 'Action', icon: 'sun', run: () => toggleTheme() });
+    list.push({ label: 'Theme: match the system', section: 'Action', icon: 'sun', run: () => setMode('system') });
     list.push({ label: 'Add a TV', section: 'Action', icon: 'plus', run: () => navigate('/devices/new') });
     list.push({ label: 'Install an IPK', section: 'Action', icon: 'upload', run: () => navigate('/apps/installed') });
     for (const d of devices ?? []) {
