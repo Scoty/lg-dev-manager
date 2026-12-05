@@ -287,7 +287,9 @@ page to move them, or start the bridge with [`--store`](#options) to keep them o
   made for it), edit, test, export / import.
 - **Apps** — installed apps with update badges; install IPK files (drag and drop); the webOS **Homebrew repository**
   with search, details, install and update; the **Litefin repo** with every webOS build of the latest releases
-  (see [below](#litefin-in-one-click)); and **custom repositories** you add yourself (see [below](#custom-repositories)).
+  (see [below](#litefin-in-one-click)); the **Splendid repo** with the releases and per-change dev builds of the
+  [Splendid](https://github.com/Scoty/Splendid) launcher; and **custom repositories** you add yourself (see
+  [below](#custom-repositories)).
 - **Files** — browse, upload, download, preview, rename, delete over SFTP.
 - **Terminal** — full shell in tabs, plus a simple mode for TVs without a terminal.
 - **Device info** — model, webOS and firmware, Homebrew Channel status and update, screenshots, Dev Mode session
@@ -368,7 +370,7 @@ Browsers can't open SSH connections, so the app comes in two parts:
   devices on your local network, at the addresses you set. Either way it accepts only the app's own pages and needs the
   pairing token. It keeps nothing on disk but that token — and, with `--store`, your TVs, repositories and screenshots.
   It offers fixed operations — list apps, install, read a log — never a general "connect anywhere" tunnel.
-- **Homebrew repository and Litefin releases** are fetched by the bridge, so the site itself talks to no one but your
+- **Homebrew repository, Litefin and Splendid releases** are fetched by the bridge, so the site itself talks to no one but your
   bridge. Downloads are checked against their published SHA-256 whenever one is published.
 
 The bridge tells the site its version; when a newer one is out, the app says so and how to update: download the

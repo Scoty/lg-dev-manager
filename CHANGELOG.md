@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Splendid repo.** A new page, **Apps → Splendid repo**, installs [Splendid](https://github.com/Scoty/Splendid), a
+  fast launcher that can replace LG's Home, straight onto the TV. **Releases** lists its releases (pre-releases
+  included) and **Dev builds** the 5 newest builds of its `main` branch, one per change, each with its number, commit
+  (linked) and commit message. The page names the exact build on the TV, read from Splendid's own package, and says
+  when a newer release or dev build is out. As with Litefin, the bridge reads the list itself and only downloads
+  Splendid's own release files, checked against GitHub's checksums. The page needs a 2.2.0 bridge.
+
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
   the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site
   with it. Before, the site read the system's setting only when it loaded, and never again once the old toggle had
