@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { APP_ID_HBCHANNEL, AppsErrorCodes, LitefinErrorCodes, RepoErrorCodes, type AppInfo, type OpProgress, type RepoPackage } from '@lgdm/protocol';
+import { APP_ID_HBCHANNEL, AppsErrorCodes, LitefinErrorCodes, RepoErrorCodes, SplendidErrorCodes, type AppInfo, type OpProgress, type RepoPackage } from '@lgdm/protocol';
 import { newOpId, onOpProgress, uploadToBridge, useRpc } from '../../bridge/useRpc';
 import { BridgeError } from '../../bridge/client';
 import { Modal } from '../../components/Modal';
@@ -55,7 +55,8 @@ function installHint(e: unknown) {
   if (code === AppsErrorCodes.InstallFailed) return 'The TV rejected the package. Check that it is a webOS IPK made for this TV.';
   if (code === AppsErrorCodes.ChecksumMismatch) return 'The download or the copy to the TV was damaged. Try again; if it keeps failing, the repository entry may be broken.';
   if (code === AppsErrorCodes.Conflict) return 'An app with the same id came from the LG Content Store (or is built in). Uninstall that one on the TV first.';
-  if (code === RepoErrorCodes.DownloadFailed || code === RepoErrorCodes.Unreachable || code === LitefinErrorCodes.Unreachable) return 'Check this computer’s internet connection and try again.';
+  if (code === RepoErrorCodes.DownloadFailed || code === RepoErrorCodes.Unreachable || code === LitefinErrorCodes.Unreachable || code === SplendidErrorCodes.Unreachable)
+    return 'Check this computer’s internet connection and try again.';
   return null;
 }
 
@@ -292,7 +293,17 @@ export function useAppOperations(device: SavedDevice | null, apps: AppInfo[] | u
     );
   };
 
-  /** An install the bridge downloads from the web (Homebrew repo, Litefin), with the progress dialog. */
+  /** Install a Splendid release or dev build from GitHub (2.2.0). */
+  const installSplendid = async (tag: string, subject: string, channel: 'stable' | 'dev' = 'stable') => {
+    if (!device || !client || running) return false;
+    const target = toTarget(device);
+    const from = channel === 'dev' ? 'Splendid’s dev builds' : 'Splendid’s GitHub releases';
+    return runWebInstall('Installing', subject, from, (opId) =>
+      client.call('splendid.install', { device: target, tag, opId, ...(channel === 'dev' ? { channel } : {}) }, 30 * 60_000),
+    );
+  };
+
+  /** An install the bridge downloads from the web (Homebrew repo, Litefin, Splendid), with the progress dialog. */
   const runWebInstall = async (
     verb: string,
     subject: string,
@@ -466,5 +477,5 @@ export function useAppOperations(device: SavedDevice | null, apps: AppInfo[] | u
     </Modal>
   );
 
-  return { install, installFromRepo, installLitefin, remove, launch, tvOff, busy: running, dialog };
+  return { install, installFromRepo, installLitefin, installSplendid, remove, launch, tvOff, busy: running, dialog };
 }

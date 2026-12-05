@@ -14,6 +14,7 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/apps/installed', /Installed\s*apps/],
   ['/apps/homebrew', /Homebrew\s*repository/],
   ['/apps/litefin', /Litefin\s*repo/],
+  ['/apps/splendid', /Splendid\s*repo/],
   ['/files', /^Files/],
   ['/terminal', /^Terminal/],
   ['/info', /Device\s*info/],

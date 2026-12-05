@@ -9,7 +9,7 @@ test.use({
 });
 
 const PAGES = [
-  '/bridge', '/devices', '/devices/new', '/apps/installed', '/apps/homebrew', '/apps/litefin', '/repos', '/files', '/terminal',
+  '/bridge', '/devices', '/devices/new', '/apps/installed', '/apps/homebrew', '/apps/litefin', '/apps/splendid', '/repos', '/files', '/terminal',
   '/info', '/debug/logs', '/debug/pmlog', '/debug/dmesg', '/debug/crashes', '/debug/luna',
 ];
 

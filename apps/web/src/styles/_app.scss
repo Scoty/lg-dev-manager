@@ -947,6 +947,7 @@ button.log-row:hover { background: var(--bg-hover); }
 }
 
 /* ============ M8: Litefin repo ============ */
+/* The Litefin page's table and status line (the Splendid page uses them too). */
 .litefin-status { gap: 10px; font-size: 13px; flex-wrap: wrap; }
 .litefin-badge { margin-left: 6px; vertical-align: middle; }
 .litefin-table th, .litefin-table td { vertical-align: middle; }
