@@ -21,6 +21,26 @@ export const untraced: HttpTrace = (_t, _c, fn) => fn();
 
 const MAX_REDIRECTS = 5;
 
+/** Where GitHub keeps release files: its release addresses redirect here with a signature valid for minutes. */
+const GITHUB_RELEASE_FILE_HOSTS = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com']);
+
+/**
+ * A GitHub release file's own address: `github.com/<owner>/<repo>/releases/download/<tag>/<file>` or
+ * `…/releases/latest/download/<file>`. It never changes, unlike the signed address it redirects to. `anyHost`: the
+ * test rig, whose fake GitHub is on 127.0.0.1.
+ */
+export function isGithubReleaseFile(u: URL, anyHost = false): boolean {
+  return (
+    (anyHost || (u.protocol === 'https:' && u.host === 'github.com')) &&
+    /^\/[^/]+\/[^/]+\/releases\/(?:latest\/download|download\/[^/]+)\/[^/]+$/.test(u.pathname)
+  );
+}
+
+/** A redirect from a GitHub release file to GitHub's file host: the same file, not another site. */
+export function isGithubReleaseHop(from: URL, to: URL): boolean {
+  return isGithubReleaseFile(from) && to.protocol === 'https:' && GITHUB_RELEASE_FILE_HOSTS.has(to.host);
+}
+
 export type Progress = (p: { stage: 'upload'; percent?: number; text: string }) => void;
 
 /** Loopback, private, link-local and other non-public ranges: never fetched for URLs that came from app entries. */
@@ -99,9 +119,13 @@ async function getFollowing(
   const headers: Record<string, string> = { accept: '*/*', ...(o.firstBytes ? { range: `bytes=0-${o.firstBytes - 1}` } : {}) };
   const signal = AbortSignal.timeout(timeoutMs);
   let url = new URL(href);
+  let from: URL | undefined;
   for (let hop = 0; ; hop++) {
-    // `stayOn`: a repository's own files — a redirect to another site is refused, not followed.
-    if (o.stayOn && url.origin !== o.stayOn) throw new RpcError(RepoErrorCodes.BadResponse, 'The repository redirected to another site.', url.href);
+    // `stayOn`: a repository's own files — a redirect to another site is refused, not followed (GitHub's release
+    // files, which redirect to GitHub's file host, are the one exception).
+    if (o.stayOn && url.origin !== o.stayOn && !(from && isGithubReleaseHop(from, url))) {
+      throw new RpcError(RepoErrorCodes.BadResponse, 'The repository redirected to another site.', url.href);
+    }
     if (url.protocol !== 'https:' && (o.httpsOnly || url.protocol !== 'http:')) {
       throw new RpcError(RepoErrorCodes.BadResponse, o.httpsOnly ? 'Only https links can be followed.' : 'Only http(s) links can be fetched.', url.href);
     }
@@ -114,6 +138,7 @@ async function getFollowing(
     if (!location) return { res, url };
     await res.body?.cancel().catch(() => {});
     if (hop >= MAX_REDIRECTS) throw new RpcError(RepoErrorCodes.BadResponse, 'Too many redirects.', href);
+    from = url;
     url = new URL(location, url);
   }
 }

@@ -8,7 +8,7 @@ import {
 } from '@lgdm/protocol';
 import { RpcError } from '../rpc/errors.js';
 import { bridgeUploadBudget, type UploadBudget } from '../rpc/uploads.js';
-import { downloadIpk, readBody, safeGet, untraced, type HttpTrace, type Progress } from '../net/fetch.js';
+import { downloadIpk, isGithubReleaseHop, readBody, safeGet, untraced, type HttpTrace, type Progress } from '../net/fetch.js';
 import { sniffImage } from '../net/image.js';
 
 /**
@@ -355,7 +355,8 @@ export class RepoClient {
       if (e instanceof RpcError) throw e;
       throw new RpcError(RepoErrorCodes.Unreachable, `Couldn’t reach ${this.name}. Is this computer online?`, `${url}: ${(e as Error).message}`);
     }
-    if (new URL(res.url || url).origin !== this.origin) {
+    const final = new URL(res.url || url);
+    if (final.origin !== this.origin && !isGithubReleaseHop(new URL(url), final)) {
       await res.body?.cancel().catch(() => {});
       throw new RpcError(RepoErrorCodes.BadResponse, `${this.Name} redirected to another site.`, res.url);
     }

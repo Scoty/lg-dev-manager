@@ -12,6 +12,9 @@
   `/tmp`, which is memory on a TV, until the TV restarts: a few installs of a big app could take hundreds of MB. The
   bridge now deletes that file after each install it starts, and leftovers over an hour old (from the Homebrew Channel
   app too) before the next one. Installs through Homebrew Channel run one at a time per TV.
+- **GitHub release addresses for custom repositories.** A `repo.json` attached to a GitHub release
+  (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed. Before,
+  the page offered to save the signed address GitHub redirects to, which stops working after a few minutes.
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
   the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site
   with it. Before, the site read the system's setting only when it loaded, and never again once the old toggle had
