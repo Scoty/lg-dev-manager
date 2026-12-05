@@ -181,6 +181,8 @@ export const SUBSCRIPTIONS: Record<string, LunaSubscription> = {
       yield { returnValue: false, errorText: `Download failed: ${(e as Error).message}` };
       return;
     }
+    // Downloaded to /tmp (RAM on a real TV) and never deleted, like the real service.
+    addFile(s, `/tmp/.hbchannel-incoming-${Date.now()}.ipk`, data);
     yield { returnValue: true, subscribed: true, statusText: 'Downloading…', progress: 100 };
     yield { returnValue: true, subscribed: true, statusText: 'Verifying…' };
     const sum = createHash('sha256').update(data).digest('hex');

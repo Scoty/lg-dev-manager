@@ -201,6 +201,7 @@ function runTyped(command: string, ctx: CommandContext): CommandResult | null {
     case 'uptime':
       return { stdout: ' 12:00:00 up 3 days,  4:05,  load average: 0.42, 0.37, 0.30\n', code: 0 };
     case 'date':
+      if (rest[0] === '+%s') return { stdout: `${Math.floor(Date.now() / 1000)}\n`, code: 0 };
       return { stdout: `${new Date().toUTCString()}\n`, code: 0 };
     case 'whoami':
       return { stdout: `${state.username}\n`, code: 0 };
@@ -229,8 +230,12 @@ function runTyped(command: string, ctx: CommandContext): CommandResult | null {
       return rest.join(' ') === 'OSInfo query webos_release' ? { stdout: '8.0.0\n', code: 0 } : { stdout: '', stderr: 'nyx-cmd: bad query\n', code: 1 };
     case 'ls': {
       const dir = paths[0] ?? (state.username === 'root' ? '/home/root' : '/media/developer');
-      const items = listDir(state, dir);
-      if (!items) return { stdout: '', stderr: `ls: ${dir}: No such file or directory\n`, code: 1 };
+      const listed = listDir(state, dir);
+      if (!listed) return { stdout: '', stderr: `ls: ${dir}: No such file or directory\n`, code: 1 };
+      // Like busybox: dot files only with -a (which adds . and ..) or -A.
+      const all = flags.some((f) => /^-[^-]*a/.test(f));
+      const almostAll = flags.some((f) => /^-[^-]*A/.test(f));
+      const items = all ? ['.', '..', ...listed] : almostAll ? listed : listed.filter((n) => !n.startsWith('.'));
       return { stdout: items.length ? `${items.join('\n')}\n` : '', code: 0 };
     }
     case 'cat': {

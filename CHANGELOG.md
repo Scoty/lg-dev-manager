@@ -8,7 +8,10 @@
   (linked) and commit message. The page names the exact build on the TV, read from Splendid's own package, and says
   when a newer release or dev build is out. As with Litefin, the bridge reads the list itself and only downloads
   Splendid's own release files, checked against GitHub's checksums. The page needs a 2.2.0 bridge.
-
+- **Homebrew Channel installs no longer use up the TV's memory.** Homebrew Channel keeps every package it downloads in
+  `/tmp`, which is memory on a TV, until the TV restarts: a few installs of a big app could take hundreds of MB. The
+  bridge now deletes that file after each install it starts, and leftovers over an hour old (from the Homebrew Channel
+  app too) before the next one. Installs through Homebrew Channel run one at a time per TV.
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
   the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site
   with it. Before, the site read the system's setting only when it loaded, and never again once the old toggle had
