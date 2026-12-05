@@ -1,9 +1,10 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Icon } from './icons';
 import { crumbsFor } from './nav';
 import { useNav } from './useNav';
-import { getTheme, toggleTheme, type Theme } from '../lib/theme';
+import { getMode, getTheme, setMode, THEME_EVENT, type ThemeMode } from '../lib/theme';
+import { Dropdown } from '../components/Dropdown';
 import { useBridge } from '../bridge/BridgeProvider';
 
 function BridgePill() {
@@ -30,11 +31,66 @@ function BridgePill() {
   );
 }
 
+const MODES: { mode: ThemeMode; label: string }[] = [
+  { mode: 'light', label: 'Light' },
+  { mode: 'dark', label: 'Dark' },
+  { mode: 'system', label: 'Match the system' },
+];
+
+function ThemeMenu() {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const on = () => refresh((n) => n + 1);
+    window.addEventListener(THEME_EVENT, on);
+    return () => window.removeEventListener(THEME_EVENT, on);
+  }, []);
+  const theme = getTheme();
+  const mode = getMode();
+  const auto = mode === 'system';
+  return (
+    <Dropdown
+      label="Theme"
+      menuClassName="theme-menu"
+      trigger={(p) => (
+        <button {...p} type="button" className={`icon-btn theme-btn${auto ? ' is-auto' : ''}`} aria-label="Theme" title="Theme" onClick={p.toggle}>
+          <Icon name={theme === 'dark' ? 'moon' : 'sun'} strokeWidth={1.8} />
+          {auto && <span className="theme-auto-dot" aria-hidden="true" />}
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          {MODES.map((m) => (
+            <button
+              key={m.mode}
+              type="button"
+              role="menuitemradio"
+              aria-checked={mode === m.mode}
+              className={`dd-menu-item${mode === m.mode ? ' is-active' : ''}`}
+              onClick={() => {
+                setMode(m.mode);
+                close();
+              }}
+            >
+              <span className="more-filters-check" aria-hidden="true">
+                {mode === m.mode && <Icon name="check" strokeWidth={2.2} />}
+              </span>
+              <span className="theme-menu-text">
+                {m.label}
+                {m.mode === 'system' && <span className="theme-menu-hint">Switches with your system, e.g. dark at sunset.</span>}
+              </span>
+            </button>
+          ))}
+        </>
+      )}
+    </Dropdown>
+  );
+}
+
 export function Topbar({ onOpenDrawer, onOpenPalette }: { onOpenDrawer: () => void; onOpenPalette: () => void }) {
   const { pathname } = useLocation();
   const nav = useNav();
   const crumbs = crumbsFor(pathname, nav);
-  const [theme, setThemeState] = useState<Theme>(getTheme);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
@@ -57,13 +113,7 @@ export function Topbar({ onOpenDrawer, onOpenPalette }: { onOpenDrawer: () => vo
           <kbd className="kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
         <BridgePill />
-        <button
-          className="icon-btn"
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          onClick={() => setThemeState(toggleTheme())}
-        >
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} strokeWidth={1.8} />
-        </button>
+        <ThemeMenu />
       </div>
     </header>
   );

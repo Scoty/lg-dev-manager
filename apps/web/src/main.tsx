@@ -13,6 +13,10 @@ import './styles/index.scss';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FramedNotice, isFramed } from './shell/FramedNotice';
+import { startThemeWatch } from './lib/theme';
+
+// Follow the system's light / dark setting as it changes (when the theme is set to match it).
+startThemeWatch();
 
 // Inside another site's frame (flag set by public/theme-init.js): don't start the app or contact the bridge.
 createRoot(document.getElementById('root')!).render(
