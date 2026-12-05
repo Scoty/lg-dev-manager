@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { WebSocketRoute } from '@playwright/test';
 import { addDevModeTv, addRootedTv, expect, NO_PTY_PORT, test } from './fixtures';
 
 /**
@@ -119,10 +120,46 @@ test('terminal: run commands, keep the tab across pages, exit and reconnect', as
   await expect(page.getByText('The shell has ended')).toHaveCount(0);
   await expect(screen).toContainText('[Reconnecting…]');
   await expect(page.locator('.term-dot.is-open')).toBeVisible({ timeout: 10_000 });
+  // Typing goes to the new shell straight away (the button that had the focus is gone), "/" included.
+  await page.keyboard.type('echo again-ok /tmp\r');
+  await expect(screen).toContainText('again-ok /tmp', { timeout: 10_000 });
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  // Ctrl+K is the shell's in a terminal, not the search.
+  await page.keyboard.press('Control+K');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  // Enter in an ended shell starts a new one.
+  await page.keyboard.type('exit\r');
+  await expect(page.getByText('The shell has ended')).toBeVisible({ timeout: 10_000 });
+  await expect(screen).toContainText('Press Enter to start a new shell.');
   await page.locator('.term-stage .xterm').click();
-  await page.keyboard.type('echo again-ok\r');
-  await expect(screen).toContainText('again-ok', { timeout: 10_000 });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.term-dot.is-open')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.type('echo enter-ok\r');
+  await expect(screen).toContainText('enter-ok', { timeout: 10_000 });
   expect(errors).toEqual([]);
+});
+
+test('terminal: a tab starts a new shell by itself when the bridge connection comes back', async ({ paired: page, errors }) => {
+  // Lets the test drop the page's connection to the bridge, as a laptop going to sleep or a proxy's idle timeout does.
+  const connections: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/rpc$/, (ws) => {
+    ws.connectToServer();
+    connections.push(ws);
+  });
+  await addRootedTv(page, 'Term Drop');
+  await page.goto('/#/terminal');
+  await page.getByRole('button', { name: 'Open a terminal on Term Drop' }).click();
+  const screen = page.locator('.term-stage .xterm-rows');
+  await expect(screen).toContainText('root@LGwebOSTV:/home/root#', { timeout: 30_000 });
+
+  await connections.at(-1)!.close();
+  await expect(screen).toContainText('The connection to the bridge was lost.', { timeout: 10_000 });
+  await expect(screen).toContainText('[Reconnecting…]', { timeout: 20_000 });
+  await expect(page.locator('.term-dot.is-open')).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.type('echo back-again\r');
+  await expect(screen).toContainText('back-again', { timeout: 10_000 });
+  // The page logs the lost connection; nothing else.
+  expect(errors.filter((e) => !/WebSocket|bridge/i.test(e))).toEqual([]);
 });
 
 test('terminal: a TV that refuses a PTY gets the simple shell', async ({ paired: page, errors }) => {

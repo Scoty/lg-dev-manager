@@ -184,7 +184,10 @@ accounts of its own, so the docs present it as "use with caution" (owner request
 - [x] Storage usage (developer partition, on the Apps page)
 
 ### Terminal
-- [x] Full PTY shell over SSH (xterm.js, own connection per shell), resize, multiple tabs on any TV, kept across page changes, reconnect — `shell.*`
+- [x] Full PTY shell over SSH (xterm.js, own connection per shell), resize, multiple tabs on any TV, kept across page changes, reconnect — `shell.*`.
+  Tabs whose shell ended because the page lost the bridge start a new one when it is back; Enter in an ended shell
+  starts a new one; the terminal gets the focus back when its shell opens; Ctrl+K in a terminal is the shell's, not
+  the search (⌘K still is).
 - [x] "Dumb" terminal fallback when the TV refuses a PTY (command + output + exit code), or on request
 
 ### Device info

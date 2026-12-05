@@ -34,6 +34,8 @@ export interface Tab {
   note?: string;
   shellId?: string;
   pty: boolean;
+  /** Ended because the connection to the bridge was lost: started again by itself once the bridge is back. */
+  bridgeLost?: boolean;
   client: BridgeClient;
   /** xterm host element, moved into the page while it is shown. */
   host: HTMLDivElement;
@@ -92,6 +94,8 @@ class TerminalStore {
   private wired = new WeakMap<BridgeClient, () => void>();
   private decoders = new Map<string, TextDecoder>();
   private themeObserver?: MutationObserver;
+  /** The bridge connection the page has now, for starting ended shells again (Enter, or the bridge coming back). */
+  private current: BridgeClient | null = null;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -151,7 +155,7 @@ class TerminalStore {
       if (!tab) return;
       tab.state = p.data.error ? 'disconnected' : 'exited';
       tab.note = p.data.error ?? (typeof p.data.code === 'number' ? `The shell exited with code ${p.data.code}.` : 'The shell ended.');
-      tab.term?.write(`\r\n\x1b[2m[${tab.note}]\x1b[0m\r\n`);
+      tab.term?.write(`\r\n\x1b[2m[${tab.note} Press Enter to start a new shell.]\x1b[0m\r\n`);
       this.changed();
     });
     this.wired.set(client, () => {
@@ -273,7 +277,14 @@ class TerminalStore {
       }
       return true;
     });
-    term.onData((data) => this.write(tab, data));
+    term.onData((data) => {
+      // An ended shell: Enter starts a new one in this tab, like Reconnect.
+      if ((tab.state === 'exited' || tab.state === 'disconnected') && data === '\r') {
+        if (this.current) void this.restart(tab, this.current);
+        return;
+      }
+      this.write(tab, data);
+    });
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     term.onResize(({ rows: r, cols: c }) => {
       clearTimeout(resizeTimer);
@@ -309,6 +320,8 @@ class TerminalStore {
 
   /** Start a fresh shell in an ended tab, keeping what's on screen. */
   async restart(tab: Tab, client: BridgeClient) {
+    if (tab.state === 'connecting' || tab.state === 'open') return;
+    tab.bridgeLost = false;
     tab.client = client;
     this.wire(client);
     tab.shellId = undefined;
@@ -318,18 +331,24 @@ class TerminalStore {
     await this.start(tab, rows, cols);
   }
 
-  /** Mark tabs that belong to an old bridge connection as disconnected. */
-  markDisconnected(current: BridgeClient | null) {
+  /**
+   * The page's bridge connection changed. Tabs on an old connection are disconnected (the bridge ends their shells
+   * when a page's connection closes); once a connection is back, those start a new shell by themselves.
+   */
+  connectionChanged(current: BridgeClient | null) {
+    this.current = current;
     let any = false;
     for (const t of this.tabs) {
       if (t.client !== current && (t.state === 'open' || t.state === 'connecting')) {
         t.state = 'disconnected';
+        t.bridgeLost = true;
         t.note = 'The connection to the bridge was lost.';
         t.term?.write(`\r\n\x1b[2m[${t.note}]\x1b[0m\r\n`);
         any = true;
       }
     }
     if (any) this.changed();
+    if (current) for (const t of this.tabs) if (t.bridgeLost && t.state === 'disconnected') void this.restart(t, current);
   }
 
   close(key: string) {

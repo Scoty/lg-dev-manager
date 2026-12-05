@@ -32,8 +32,8 @@ export function TerminalPage() {
   const tabs = terminals.list;
   const current = terminals.active;
 
-  // Tabs from an earlier bridge connection can't be talked to any more.
-  useEffect(() => terminals.markDisconnected(ready ? client : null), [client, ready]);
+  // Tabs from an earlier bridge connection can't be talked to any more; they start again once it's back.
+  useEffect(() => terminals.connectionChanged(ready ? client : null), [client, ready]);
 
   // Show the active tab's terminal in the stage, fitted to it.
   useLayoutEffect(() => {
@@ -52,6 +52,15 @@ export function TerminalPage() {
     }
     // Only when the shown terminal changes — not on every render (that would steal focus from the tab bar).
   }, [stageEl, current?.key, current?.term]);
+
+  // Back into the terminal once its shell is open again: Reconnect's button is gone by then, which left the focus
+  // nowhere, so typing went to the page (and "/" opened the search). Not when something else on the page has it.
+  useEffect(() => {
+    if (current?.state !== 'open' || !current.term) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || stage.current?.closest('.term-card')?.contains(focused)) current.term.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.key, current?.state]);
 
   useEffect(() => {
     const el = stage.current;
@@ -212,6 +221,7 @@ function EndedBanner({ tab }: { tab: Tab }) {
       >
         {tab.note}
         {tab.state === 'failed' && <div className="alert-hint">Make sure the TV is on. Right after it starts, SSH can take a minute or two to come up.</div>}
+        {tab.state === 'disconnected' && tab.bridgeLost && <div className="alert-hint">A new shell starts here when the bridge is back.</div>}
       </Alert>
     </div>
   );
@@ -229,7 +239,9 @@ function DumbShell({ tab }: { tab: Tab }) {
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [tab.dumb]);
-  useEffect(() => input.current?.focus(), [tab.key]);
+  useEffect(() => {
+    if (tab.state === 'open') input.current?.focus();
+  }, [tab.key, tab.state]);
 
   const send = (e: FormEvent) => {
     e.preventDefault();
