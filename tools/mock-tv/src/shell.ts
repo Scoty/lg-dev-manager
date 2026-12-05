@@ -239,6 +239,10 @@ function runTyped(command: string, ctx: CommandContext): CommandResult | null {
       if (p === '/etc/os-release') {
         return { stdout: 'ID=rdk\nNAME="webOS TV"\nVERSION="8.0.0"\nVERSION_ID=8.0.0\nPRETTY_NAME="webOS TV 8.0.0"\n', code: 0 };
       }
+      // An installed app's build.json (Splendid's packages have one).
+      const build = /^\/media\/developer\/apps\/usr\/palm\/applications\/([\w.-]+)\/build\.json$/.exec(p);
+      const app = build && state.apps.find((a) => a.id === build[1] && a.folderPath.startsWith('/media/developer/apps/'));
+      if (app?.buildJson !== undefined) return { stdout: app.buildJson, code: 0 };
       const f = state.files.get(p);
       return f ? { stdout: f, code: 0 } : { stdout: '', stderr: `cat: can't open '${p}': No such file or directory\n`, code: 1 };
     }

@@ -16,6 +16,8 @@ export interface MockApp {
   systemApp: boolean;
   /** Installed from an IPK: when its files were packaged (seconds), kept by the install like on a real TV. */
   builtAt?: number;
+  /** Installed from an IPK that has one: its build.json (Splendid's packages say which build they are). */
+  buildJson?: string;
 }
 
 /** Everything about one fake TV that commands can change. Each startMockTv() gets its own. */

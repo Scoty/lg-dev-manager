@@ -23,10 +23,14 @@ export {
   MOCK_LITEFIN_DEV_BUILDS,
   MOCK_LITEFIN_DEV_VERSION,
   MOCK_LITEFIN_RELEASES,
+  MOCK_SPLENDID_DEV_VERSION,
+  MOCK_SPLENDID_RELEASES,
+  SPLENDID_MOCK_APP_ID,
   startMockGithub,
   type MockGithub,
   type MockLitefinDevBuild,
   type MockLitefinRelease,
+  type MockSplendidRelease,
 } from './github.js';
 
 export interface MockTvOptions {

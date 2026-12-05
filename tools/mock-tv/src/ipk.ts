@@ -43,7 +43,13 @@ export function ar(members: { name: string; data: Buffer }[]): Buffer {
  * A minimal IPK for `id`. `padBytes` adds payload so transfers have something to show progress for. `builtAt`
  * (seconds) stamps every packaged file with one time, as ares-package does with the moment of the build.
  */
-export function fakeIpk(id: string, version = '1.0.0', title = id, padBytes = 0, opts: { alsoApps?: string[]; builtAt?: number } = {}): Buffer {
+export function fakeIpk(
+  id: string,
+  version = '1.0.0',
+  title = id,
+  padBytes = 0,
+  opts: { alsoApps?: string[]; builtAt?: number; /** More files in the app's folder, e.g. Splendid's build.json. */ files?: Record<string, string> } = {},
+): Buffer {
   const control = `Package: ${id}\nVersion: ${version}\nSection: misc\nPriority: optional\nArchitecture: all\nDescription: ${title}\n`;
   const json = (o: unknown) => Buffer.from(JSON.stringify(o));
   // Laid out like ares-package's output: the app and its package info under usr/palm.
@@ -59,12 +65,41 @@ export function fakeIpk(id: string, version = '1.0.0', title = id, padBytes = 0,
             ...apps.map((a) => ({ name: `./usr/palm/applications/${a}/appinfo.json`, data: json({ id: a, version, type: 'web', title, main: 'index.html' }) })),
             { name: `./usr/palm/applications/${id}/index.html`, data: Buffer.from(`<!doctype html><title>${title}</title>`) },
             { name: `./usr/palm/applications/${id}/payload.bin`, data: Buffer.alloc(padBytes, 0x2e) },
+            ...Object.entries(opts.files ?? {}).map(([name, text]) => ({ name: `./usr/palm/applications/${id}/${name}`, data: Buffer.from(text) })),
             { name: `./usr/palm/packages/${id}/packageinfo.json`, data: json({ id, version, app: id }) },
           ].map((f) => ({ ...f, mtime: opts.builtAt })),
         ),
       ),
     },
   ]);
+}
+
+/** A file of the app's folder in the IPK (`./usr/palm/applications/<id>/<name>`), as text; undefined when it isn't there. */
+export function readAppFile(data: Buffer, id: string, name: string): string | undefined {
+  try {
+    let off = 8;
+    while (off + 60 <= data.length) {
+      const header = data.subarray(off, off + 60).toString('latin1');
+      const member = header.slice(0, 16).trim().replace(/\/$/, '');
+      const size = Number.parseInt(header.slice(48, 58).trim(), 10);
+      if (member === 'data.tar.gz') {
+        const t = gunzipSync(data.subarray(off + 60, off + 60 + size));
+        const want = `./usr/palm/applications/${id}/${name}`;
+        for (let p = 0; p + 512 <= t.length; ) {
+          const file = t.subarray(p, p + 100).toString('latin1').replace(/\0.*$/s, '');
+          if (!file) break;
+          const len = Number.parseInt(t.subarray(p + 124, p + 136).toString('latin1').replace(/\0.*$/s, '').trim(), 8) || 0;
+          if (file === want) return t.subarray(p + 512, p + 512 + len).toString('utf8');
+          p += 512 + Math.ceil(len / 512) * 512;
+        }
+        return undefined;
+      }
+      off += 60 + size + (size % 2);
+    }
+  } catch {
+    /* not an IPK */
+  }
+  return undefined;
 }
 
 /** The time stamped on the first file of the IPK's data.tar.gz (seconds), which the TV keeps when installing it. */
