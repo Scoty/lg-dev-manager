@@ -6,6 +6,7 @@ import { CustomRepoUrl, RepoPackage, WebUrl } from './repo';
 import { FileItem, FileName, MAX_READ_CHUNK, RemotePath } from './files';
 import { CrashReportFile, LogSource, PmLogContext, PmLogLevel } from './debug';
 import { LitefinChannel, LitefinInstalled, LitefinRelease, LitefinVariant } from './litefin';
+import { SplendidChannel, SplendidInstalled, SplendidRelease } from './splendid';
 import { DeviceId, ShotId, ShotMethod, STORE_LIMITS, StoredCustomRepo, StoredDevice, StoredDeviceInput, StoredShot, StoredTvInfo } from './store';
 
 /**
@@ -21,7 +22,7 @@ import { DeviceId, ShotId, ShotMethod, STORE_LIMITS, StoredCustomRepo, StoredDev
  * Optional additions that keep the version (older bridges ignore them, the site checks `features`): 1.0.4
  * device.power; 1.0.5 custom repositories (`repo` on the repo methods, repo.check); 2.0 store.* (feature serverStore)
  * and `{ stored: id }` in place of any `device` (store.ts); 2.1.0 Litefin dev builds (`channel` on litefin.*, litefin.installed;
- * feature litefinDev).
+ * feature litefinDev); 2.2.0 splendid.* (feature splendid).
  */
 export const PROTOCOL_VERSION = 8;
 
@@ -475,6 +476,29 @@ export const Methods = {
   'litefin.installed': {
     params: z.object({ device: DeviceTarget }),
     result: LitefinInstalled,
+  },
+  /**
+   * Splendid's releases or dev builds (2.2.0, feature `splendid`), newest first. The bridge fetches GitHub's release
+   * list itself and keeps it for a few minutes; `refresh` fetches it again.
+   */
+  'splendid.list': {
+    params: z.object({ refresh: z.boolean().optional(), channel: SplendidChannel.optional() }).optional(),
+    result: z.object({
+      releases: z.array(SplendidRelease),
+      fetchedAt: z.number(),
+      /** Set when GitHub couldn't be reached and this is the list fetched earlier: why. */
+      stale: z.string().optional(),
+    }),
+  },
+  /** Install a listed release or dev build: the bridge looks the file up in its list (the client never sends a URL). */
+  'splendid.install': {
+    params: z.object({ device: DeviceTarget, tag: z.string().min(1).max(100), opId: z.string().max(64), channel: SplendidChannel.optional() }),
+    result: z.object({ appId: z.string(), version: z.string(), via: z.enum(['devmode', 'hbchannel']) }),
+  },
+  /** Which Splendid build is on the TV, from its build.json (SplendidInstalled). */
+  'splendid.installed': {
+    params: z.object({ device: DeviceTarget }),
+    result: SplendidInstalled,
   },
   /** Delete a crash report. Only files in the crash folders. */
   'crashes.delete': {

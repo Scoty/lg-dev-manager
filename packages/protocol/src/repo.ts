@@ -114,4 +114,6 @@ export const BridgeFeatures = {
   ServerStore: 'serverStore',
   /** 2.1.0: Litefin's dev builds (`channel: 'dev'` on litefin.list / litefin.install) and litefin.installed. */
   LitefinDev: 'litefinDev',
+  /** 2.2.0: the Splendid page (splendid.list, splendid.install, splendid.installed). */
+  Splendid: 'splendid',
 } as const;
