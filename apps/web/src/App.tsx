@@ -18,6 +18,7 @@ import { PmLogPage } from './features/debug/PmLogPage';
 import { CrashesPage } from './features/debug/CrashesPage';
 import { LunaMonitorPage } from './features/debug/LunaMonitorPage';
 import { LitefinPage } from './features/litefin/LitefinPage';
+import { SplendidPage } from './features/splendid/SplendidPage';
 import { InfoPage } from './features/info/InfoPage';
 
 /** A fresh wizard on every visit, including "Add a TV" clicked while already on the page. */
@@ -52,6 +53,7 @@ export function App() {
                 <Route path="apps/installed" element={<InstalledAppsPage />} />
                 <Route path="apps/homebrew" element={<RepoPage />} />
                 <Route path="apps/litefin" element={<LitefinPage />} />
+                <Route path="apps/splendid" element={<SplendidPage />} />
                 <Route path="apps/repo/:id" element={<CustomRepoPage />} />
                 <Route path="repos" element={<CustomReposPage />} />
                 <Route path="files" element={<FilesPage />} />

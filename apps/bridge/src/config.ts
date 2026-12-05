@@ -27,6 +27,8 @@ export interface BridgeConfig {
   litefinUrl?: string;
   /** Litefin's dev builds API (default api.github.com/repos/MoazSalem/litefin-dev-builds; LGDM_LITEFIN_DEV_URL, for tests). */
   litefinDevUrl?: string;
+  /** Splendid's GitHub releases API (default api.github.com/repos/Scoty/Splendid; LGDM_SPLENDID_URL, for tests). */
+  splendidUrl?: string;
   dev: boolean;
   /**
    * LAN mode (opt-in, `--listen` + `--public-url`): the bridge on a home server, opened from other devices on the
@@ -190,6 +192,7 @@ export function parseArgs(argv: string[]): BridgeConfig {
     lgeUrl: process.env.LGDM_LGE_URL,
     litefinUrl: process.env.LGDM_LITEFIN_URL,
     litefinDevUrl: process.env.LGDM_LITEFIN_DEV_URL,
+    splendidUrl: process.env.LGDM_SPLENDID_URL,
     dev,
     storeDir: argv.includes('--store') || /^(1|true|yes|on)$/i.test(process.env.LGDM_STORE ?? '') ? stateDir() : undefined,
     lan: lanMode ? { publicUrls: [...new Set(publicUrls)], extraNetworks: parseNetworks(process.env.LGDM_ALLOWED_NETWORKS), cfAccess } : undefined,

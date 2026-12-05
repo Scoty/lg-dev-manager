@@ -1,7 +1,8 @@
 import { LITEFIN_APP_ID, LITEFIN_DEV_BUILD_COUNT, LITEFIN_RELEASE_COUNT, LitefinErrorCodes, type LitefinAsset, type LitefinChannel, type LitefinRelease } from '@lgdm/protocol';
 import { RpcError } from '../rpc/errors.js';
 import { bridgeUploadBudget, type UploadBudget } from '../rpc/uploads.js';
-import { downloadIpk, readBody, readStart, safeGet, type HttpTrace, type Progress } from '../net/fetch.js';
+import { downloadIpk, readStart, safeGet, type HttpTrace, type Progress } from '../net/fetch.js';
+import { fetchGithubReleases, githubRepo } from '../net/github.js';
 import type { SshRunner } from '../ssh/pool.js';
 import { ipkBuildTime } from './buildTime.js';
 
@@ -33,7 +34,6 @@ const INSTALLED_INDEX = `/media/developer/apps/usr/palm/applications/${LITEFIN_A
 const CACHE_MS = 10 * 60_000;
 /** An install of something not in the list fetches it again at most this often (GitHub allows 60 calls an hour). */
 const MISS_REFRESH_MS = 60_000;
-const LIST_MAX_BYTES = 8 * 1024 * 1024;
 /** `Litefin-1.9.0-webOS-Ultra-Legacy-NoService.ipk` → version 1.9.0, variant Ultra-Legacy-NoService. */
 const IPK_NAME = /^Litefin-(.+?)-webOS-([A-Za-z0-9][\w.-]*)\.ipk$/;
 /** Tags of preview builds that aren't flagged as pre-releases. */
@@ -87,14 +87,7 @@ export class LitefinClient {
     readonly channel: LitefinChannel = 'stable',
   ) {
     api ??= channel === 'dev' ? (process.env.LGDM_LITEFIN_DEV_URL ?? DEFAULT_LITEFIN_DEV_API) : (process.env.LGDM_LITEFIN_URL ?? DEFAULT_LITEFIN_API);
-    this.api = api.replace(/\/+$/, '');
-    const u = new URL(this.api);
-    const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(u.pathname);
-    if (!m) throw new Error(`Not a GitHub repository API URL: ${api}`);
-    this.apiOrigin = u.origin;
-    // api.github.com/repos/<owner>/<repo> → github.com/<owner>/<repo>/releases/download/ (a test server serves both).
-    const site = u.hostname === 'api.github.com' ? 'https://github.com' : u.origin;
-    this.downloadPrefix = `${site}/${m[1]}/${m[2]}/releases/download/`;
+    ({ api: this.api, apiOrigin: this.apiOrigin, downloadPrefix: this.downloadPrefix } = githubRepo(api));
   }
 
   async list(opts: { refresh?: boolean; trace?: HttpTrace } = {}): Promise<{ releases: LitefinRelease[]; fetchedAt: number; stale?: string }> {
@@ -155,50 +148,8 @@ export class LitefinClient {
 
   private async fetchList(trace: HttpTrace): Promise<{ at: number; entries: Entry[] }> {
     // One page of 100: enough to find 5 published releases even after a run of pre-releases.
-    const url = `${this.api}/releases?per_page=100`;
-    const body = await trace(new URL(url).host, `GET ${url}`, async () => {
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          redirect: 'manual',
-          signal: AbortSignal.timeout(30_000),
-          headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'lg-dev-manager-bridge' },
-        });
-      } catch (e) {
-        throw new RpcError(LitefinErrorCodes.Unreachable, 'Couldn’t reach GitHub. Is this computer online?', `${url}: ${(e as Error).message}`);
-      }
-      if (res.status >= 300 && res.status < 400) {
-        await res.body?.cancel().catch(() => {});
-        throw new RpcError(LitefinErrorCodes.BadResponse, 'GitHub says the Litefin repository has moved; the bridge needs an update.', `${url} → ${res.headers.get('location') ?? '?'}`);
-      }
-      // Primary limit (x-ratelimit-remaining: 0) and secondary limits (retry-after, or 429).
-      const limited =
-        res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')));
-      if (limited) {
-        const reset = Number(res.headers.get('x-ratelimit-reset'));
-        const after = Number(res.headers.get('retry-after'));
-        const at = reset ? new Date(reset * 1000) : after ? new Date(Date.now() + after * 1000) : null;
-        const when = at ? ` Try again after ${at.toLocaleTimeString()}.` : ' Try again in a while.';
-        await res.body?.cancel().catch(() => {});
-        throw new RpcError(LitefinErrorCodes.RateLimited, `GitHub’s limit for this network was reached (60 requests an hour).${when}`);
-      }
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => {});
-        throw new RpcError(LitefinErrorCodes.BadResponse, `GitHub answered HTTP ${res.status}.`, url);
-      }
-      const data = await readBody(res, LIST_MAX_BYTES).catch(() => {
-        throw new RpcError(LitefinErrorCodes.BadResponse, 'GitHub’s answer is unexpectedly large.', url);
-      });
-      return data.toString('utf8');
-    });
-    let json: unknown;
-    try {
-      json = JSON.parse(body);
-    } catch {
-      throw new RpcError(LitefinErrorCodes.BadResponse, 'GitHub’s answer isn’t valid JSON.', url);
-    }
-    if (!Array.isArray(json)) throw new RpcError(LitefinErrorCodes.BadResponse, 'GitHub’s answer isn’t a list of releases.', url);
-    return { at: Date.now(), entries: this.parse(json as GhRelease[]) };
+    const list = await fetchGithubReleases(this.api, trace, { codes: LitefinErrorCodes, name: 'Litefin' });
+    return { at: Date.now(), entries: this.parse(list as GhRelease[]) };
   }
 
   /**

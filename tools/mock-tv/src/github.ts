@@ -62,11 +62,44 @@ export const MOCK_LITEFIN_DEV_BUILDS: MockLitefinDevBuild[] = [
   { build: 96, commit: '749cdc8', message: 'refactor: player', publishedAt: '2026-11-11T00:09:00Z' },
 ];
 
+/**
+ * Splendid's releases (2.2.0) at `/repos/Scoty/Splendid/releases`: `v*` releases (0.x ones are pre-releases), dev
+ * builds `dev-b<run>-<commit>`, and other tags of the same repository (Splendid Player, the server) that aren't the
+ * launcher. Each package carries build.json, like Splendid's.
+ */
+export const SPLENDID_MOCK_APP_ID = 'uk.scoty.splendid';
+export interface MockSplendidRelease {
+  tag: string;
+  publishedAt: string;
+  prerelease?: boolean;
+  draft?: boolean;
+  /** Dev builds: the commit message in the notes. */
+  message?: string;
+  /** The release exists but its package isn't uploaded yet (a build still running). */
+  building?: boolean;
+  /** The package's version (dev builds: the version being worked on). */
+  version?: string;
+}
+export const MOCK_SPLENDID_DEV_VERSION = '0.2.0';
+export const MOCK_SPLENDID_RELEASES: MockSplendidRelease[] = [
+  { tag: 'dev-b48-cafe123', publishedAt: '2026-12-05T16:00:00Z', prerelease: true, message: 'feat: still building', building: true },
+  { tag: 'dev-b47-0ac5e76', publishedAt: '2026-12-05T15:00:00Z', prerelease: true, message: 'feat(smart-home): heating <b>panels</b>' },
+  { tag: 'dev-b46-0adcb34', publishedAt: '2026-12-05T13:00:00Z', prerelease: true, message: 'fix: player downloads' },
+  { tag: 'v0.3.0', publishedAt: '2026-12-06T10:00:00Z', draft: true },
+  { tag: 'v0.1.1', publishedAt: '2026-12-04T10:00:00Z', prerelease: true },
+  { tag: 'player-v0.12.0', publishedAt: '2026-12-03T10:00:00Z', prerelease: true },
+  { tag: 'server-v0.1.0', publishedAt: '2026-12-02T10:00:00Z' },
+  { tag: 'v0.1.0', publishedAt: '2026-12-01T10:00:00Z', prerelease: true },
+];
+
 export interface MockGithub {
   /** The API base to give the bridge (LGDM_LITEFIN_URL): `http://127.0.0.1:<port>/repos/MoazSalem/litefin`. */
   url: string;
   /** The dev builds' API base (LGDM_LITEFIN_DEV_URL): `http://127.0.0.1:<port>/repos/MoazSalem/litefin-dev-builds`. */
   devUrl: string;
+  /** Splendid's API base (LGDM_SPLENDID_URL): `http://127.0.0.1:<port>/repos/Scoty/Splendid`. */
+  splendidUrl: string;
+  splendid: MockSplendidRelease[];
   devBuilds: MockLitefinDevBuild[];
   port: number;
   releases: MockLitefinRelease[];
@@ -92,8 +125,9 @@ function sendFile(req: IncomingMessage, res: ServerResponse, data: Buffer) {
 }
 
 export async function startMockGithub(
-  opts: { port?: number; host?: string; releases?: MockLitefinRelease[]; devBuilds?: MockLitefinDevBuild[] } = {},
+  opts: { port?: number; host?: string; releases?: MockLitefinRelease[]; devBuilds?: MockLitefinDevBuild[]; splendid?: MockSplendidRelease[] } = {},
 ): Promise<MockGithub> {
+  const splendid = opts.splendid ?? MOCK_SPLENDID_RELEASES;
   const host = opts.host ?? '127.0.0.1';
   const releases = opts.releases ?? MOCK_LITEFIN_RELEASES;
   const devBuilds = opts.devBuilds ?? MOCK_LITEFIN_DEV_BUILDS;
@@ -125,7 +159,46 @@ export async function startMockGithub(
     return f;
   };
   let base = '';
-  const state: MockGithub = { url: '', devUrl: '', devBuilds, port: 0, releases, requests, rateLimited: false, close: async () => {} };
+  const state: MockGithub = { url: '', devUrl: '', splendidUrl: '', splendid, devBuilds, port: 0, releases, requests, rateLimited: false, close: async () => {} };
+
+  const splendidVersion = (r: MockSplendidRelease) => r.version ?? (r.tag.startsWith('dev-b') ? MOCK_SPLENDID_DEV_VERSION : r.tag.replace(/^v/, ''));
+  const splendidFile = (r: MockSplendidRelease) => {
+    const key = `splendid/${r.tag}`;
+    let f = files.get(key);
+    if (!f) {
+      const dev = /^dev-b(\d+)-([0-9a-f]+)$/.exec(r.tag);
+      const version = splendidVersion(r);
+      const build = { version, tag: r.tag, channel: dev ? 'dev' : 'release', ...(dev ? { build: Number(dev[1]), commit: dev[2] } : { commit: '1234abc' }) };
+      f = fakeIpk(SPLENDID_MOCK_APP_ID, version, `Splendid ${r.tag}`, 30_000 + r.tag.length * 13, { files: { 'build.json': `${JSON.stringify(build, null, 2)}\n` } });
+      files.set(key, f);
+    }
+    return f;
+  };
+  const splendidListing = () =>
+    splendid.map((r, i) => {
+      const dl = (name: string) => `${base}/Scoty/Splendid/releases/download/${r.tag}/${name}`;
+      const launcher = r.tag.startsWith('v') || r.tag.startsWith('dev-b');
+      const name = launcher ? `uk.scoty.splendid_${splendidVersion(r)}_arm.ipk` : `uk.scoty.splendid.player_${r.tag.replace(/^\D+/, '')}_arm.ipk`;
+      const data = launcher ? splendidFile(r) : Buffer.from('not the launcher');
+      return {
+        id: 9000 + i,
+        tag_name: r.tag,
+        name: r.tag.startsWith('dev-b') ? `Splendid dev build #${/^dev-b(\d+)/.exec(r.tag)![1]}` : `Splendid ${r.tag}`,
+        draft: !!r.draft,
+        prerelease: !!r.prerelease,
+        published_at: r.publishedAt,
+        body: r.message ? `**Commit:** ${r.tag.split('-')[2]}\n**Commit Message:** ${r.message}\n\nAn untested build.` : 'Release notes',
+        assets: r.building
+          ? []
+          : [
+              { name: 'uk.scoty.splendid.webplayer_0.1.0_all.ipk', size: 4000, browser_download_url: dl('uk.scoty.splendid.webplayer_0.1.0_all.ipk') },
+              { name: 'repo.json', size: 900, browser_download_url: dl('repo.json') },
+              // The launcher hosted somewhere else: must be ignored.
+              ...(i === 1 ? [{ name, size: 5000, browser_download_url: `https://example.com/${name}` }] : []),
+              { name, size: data.length, digest: `sha256:${createHash('sha256').update(data).digest('hex')}`, browser_download_url: dl(name) },
+            ],
+      };
+    });
 
   const devListing = () =>
     devBuilds.map((b, i) => {
@@ -209,6 +282,17 @@ export async function startMockGithub(
     if (path === '/repos/MoazSalem/litefin-dev-builds/releases') {
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(devListing()));
     }
+    if (path === '/repos/Scoty/Splendid/releases') {
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(splendidListing()));
+    }
+    if ((m = path.match(/^\/Scoty\/Splendid\/releases\/download\/([^/]+)\/([^/]+)$/))) {
+      return res.writeHead(302, { location: `/assets/splendid/${m[1]}/${m[2]}` }).end();
+    }
+    if ((m = path.match(/^\/assets\/splendid\/([^/]+)\/uk\.scoty\.splendid_[\d.]+_arm\.ipk$/))) {
+      const r = splendid.find((x) => x.tag === decodeURIComponent(m![1]!));
+      if (!r || r.building) return res.writeHead(404).end('Not Found');
+      return sendFile(req, res, splendidFile(r));
+    }
     if (path === '/repos/MoazSalem/litefin/releases') {
       if (state.rateLimited) {
         return res
@@ -239,6 +323,7 @@ export async function startMockGithub(
   base = `http://${host}:${port}`;
   state.url = `${base}/repos/MoazSalem/litefin`;
   state.devUrl = `${base}/repos/MoazSalem/litefin-dev-builds`;
+  state.splendidUrl = `${base}/repos/Scoty/Splendid`;
   state.port = port;
   state.close = () => new Promise<void>((r) => server.close(() => r()));
   return state;

@@ -8,7 +8,8 @@
  *  - a fake Homebrew repository on 127.0.0.1:5298 (tools/mock-tv/src/repo.ts) the bridge uses instead of
  *    repo.webosbrew.org,
  *  - a fake LG Developer Mode session service (developer.lge.com) knowing the Dev Mode TV's token,
- *  - a fake GitHub serving Litefin's releases and dev builds (tools/mock-tv/src/github.ts) on 127.0.0.1:5297,
+ *  - a fake GitHub serving Litefin's and Splendid's releases and dev builds (tools/mock-tv/src/github.ts) on
+ *    127.0.0.1:5297,
  *  - a second fake repository on 127.0.0.1:5296, for custom repositories (http on 127.0.0.1, so the bridge runs with
  *    the test-only LGDM_TEST_ALLOW_LOCAL_REPOS — real bridges take https repositories on the internet only),
  *  - the bridge on 127.0.0.1:5299 serving the built web UI (apps/web/dist), pairing token "e2e-token",
@@ -68,6 +69,7 @@ await startServer({
   lgeUrl: lge.url,
   litefinUrl: github.url,
   litefinDevUrl: github.devUrl,
+  splendidUrl: github.splendidUrl,
   dev: true,
 });
 
@@ -82,6 +84,7 @@ await startServer({
   lgeUrl: lge.url,
   litefinUrl: github.url,
   litefinDevUrl: github.devUrl,
+  splendidUrl: github.splendidUrl,
   dev: true,
   storeDir: mkdtempSync(join(tmpdir(), 'lgdm-e2e-store-')),
 });
@@ -94,4 +97,5 @@ console.log(`  No-PTY TV   127.0.0.1:${noPtyTv.sshPort} (root / alpine, refuses 
 console.log(`  Standby TV  127.0.0.1:${standbyTv.sshPort} (root / alpine, in standby: launching is refused)`);
 console.log(`  Repository  ${repo.url} (fake Homebrew repo, ${repo.apps.length} apps)`);
 console.log(`  Litefin     ${github.url} (fake GitHub releases)`);
+console.log(`  Splendid    ${github.splendidUrl} (fake GitHub releases)`);
 console.log(`  Custom repo ${customRepo.url}/apps.json (add it under Setup → Custom repos)`);

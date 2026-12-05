@@ -33,6 +33,7 @@ export const NAV: NavSection[] = [
           { key: 'apps-installed', text: 'Installed', to: '/apps/installed' },
           { key: 'apps-homebrew', text: 'Homebrew repo', to: '/apps/homebrew' },
           { key: 'apps-litefin', text: 'Litefin repo', to: '/apps/litefin' },
+          { key: 'apps-splendid', text: 'Splendid repo', to: '/apps/splendid' },
         ],
       },
       { key: 'files', text: 'Files', icon: 'files', to: '/files' },

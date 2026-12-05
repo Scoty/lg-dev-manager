@@ -251,6 +251,7 @@ lg-dev-manager/
 | M7 ✅ | Debug tools | PmLog, log reader, dmesg, crashes, ls-monitor. |
 | M8 ✅ | Litefin repo | **Apps → Litefin repo**: the last 5 Litefin releases from GitHub, every webOS variant installable straight from the page (see §8). |
 | M9 ✅ | Phones | Done in 2.0 a different way: phones and tablets use a bridge on the network (LAN mode, the Docker image) and the page it serves — no bridge on the phone. Pages fit a phone, the terminal has an extra-keys bar, and the notice elsewhere points to Docker. (Was skipped in Oct 2026; the research notes stay in §9.) |
+| 2.2 ✅ | Splendid repo | **Apps → Splendid repo**: releases and per-commit dev builds of the Splendid launcher, installable straight from the page (see §8, end). |
 | M10 ✅ | Ship | v1.0.0: bridge on npm (`npx lg-dev-manager-bridge`, also serves the local page), README with two demos, "preview" label removed, security review (§10), release process (§11). |
 
 Scope is **full parity before release** (v1.0 at M10). The site at **lg.scoty.uk** is already public as a *preview*:
@@ -331,6 +332,31 @@ Legacy, newer ones run Modern best, and sometimes an older version is wanted.
 - Mock: `tools/mock-tv/src/github.ts` (`startMockGithub`, bridge env `LGDM_LITEFIN_URL`) with a pre-release, a draft,
   more than five releases, a release missing builds, a wrong digest, a build without a digest, an odd `v.1.5.1` tag
   and files hosted elsewhere. Tests: `apps/bridge/src/litefin.test.ts`, `apps/web/e2e/litefin.spec.ts`.
+
+### Splendid repo (2.2.0, owner request Dec 2026) ✅
+
+**Why.** [Splendid](https://github.com/Scoty/Splendid), the owner's launcher, ships one IPK per release
+(`uk.scoty.splendid_<version>_arm.ipk`; it installs its players itself on rooted TVs) and a **dev build for every
+change to its `main`**: a pre-release tagged `dev-b<run>-<commit>`, the newest 5 kept, all on the version being worked
+on, with `**Commit Message:** <subject>` in the notes. Trying a change on a real TV should be one click, like Litefin.
+
+**What.**
+- Sidebar **Apps → Splendid repo** (`/apps/splendid`), the same table as Litefin's with one column (one package per
+  release), and a **Releases / Dev builds** switch. Releases are Splendid's `v*` tags, pre-releases included (all of
+  0.x is); Splendid Player's (`player-v*`) and the server's (`server-v*`) releases and drafts are left out.
+- `splendid.list` (`channel?: 'dev'`, one GitHub request for both lists, cached 10 minutes) and `splendid.install`
+  (`tag` + `channel` only — never a URL). Only a file named `uk.scoty.splendid_<version>_arm.ipk` whose URL is exactly
+  `github.com/Scoty/Splendid/releases/download/<tag>/<file>` counts, and a release's file must carry the tag's
+  version. Same downloads and checksums as Litefin (`installDownloadable`); the shared GitHub fetch lives in
+  `apps/bridge/src/net/github.ts`.
+- `splendid.installed` names the build on the TV from the package's own `build.json` (`channel`, `tag`, `version`,
+  `build`, `commit`), read with `cat` from the app folder; every field is checked, unknown ones dropped. Nothing stored.
+- Installing over Splendid asks first and says that its settings stay and that, as Home, Splendid's safety net falls
+  back to the previous build; dev builds always warn first.
+- Bridge feature `splendid` (older bridges: an "Update the bridge" notice). Env `LGDM_SPLENDID_URL` for tests.
+- Mock: `tools/mock-tv/src/github.ts` (`MOCK_SPLENDID_RELEASES`: releases, a draft, the player's and server's releases,
+  dev builds including one still building and one with HTML in its message, a copy hosted elsewhere); the mock TV keeps
+  an installed package's `build.json`. Tests: `apps/bridge/src/splendid.test.ts`, `apps/web/e2e/splendid.spec.ts`.
 
 ---
 
