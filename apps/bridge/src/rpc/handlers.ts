@@ -9,6 +9,7 @@ import {
   DeviceErrorCodes,
   ErrorCodes,
   LITEFIN_APP_ID,
+  SPLENDID_APP_ID,
   LOG_LINES_EVENT,
   type LogLines,
   KEY_SERVER_PORT,
@@ -40,6 +41,7 @@ import { appIcon, hbChannelConfig, installDownloadable, installFromRepo, install
 import type { HttpTrace } from '../net/fetch.js';
 import type { RepoRegistry } from '../repo/registry.js';
 import { installedLitefinTime, type LitefinClient } from '../litefin/litefin.js';
+import { installedSplendid, type SplendidClient } from '../splendid/splendid.js';
 import type { ShellSessions } from '../shell/shells.js';
 import { homeDir, listDir, makeDir, readChunk, removePath, renameFile, statFile, writeFile } from '../files/files.js';
 import type { UploadStore } from './uploads.js';
@@ -138,6 +140,8 @@ export interface Context {
   litefin: LitefinClient;
   /** Litefin's dev builds (LGDM_LITEFIN_DEV_URL overrides, for tests); absent in tests that don't need them. */
   litefinDev?: LitefinClient;
+  /** Splendid's releases and dev builds (LGDM_SPLENDID_URL overrides, for tests); absent in tests that don't need them. */
+  splendid?: SplendidClient;
   /** LG's Developer Mode session service (LGDM_LGE_URL overrides, for tests). */
   lgeUrl?: string;
   /** Started with --dev: unexpected errors include their stack trace. */
@@ -147,6 +151,12 @@ export interface Context {
   /** Bridge-side storage (--store): the TVs, custom repositories and screenshots. */
   store?: BridgeStore;
 }
+
+/** Splendid's releases, or a clear error on a bridge set up without them (tests). */
+const splendidOf = (ctx: Context): SplendidClient => {
+  if (!ctx.splendid) throw new RpcError(ErrorCodes.Internal, 'Splendid’s releases aren’t available on this bridge.');
+  return ctx.splendid;
+};
 
 /** The bridge's storage, or a clear error when it was started without --store. */
 const storeOf = (ctx: Context): BridgeStore => {
@@ -192,7 +202,12 @@ export const handlers: HandlerMap = {
       bridgeVersion: BRIDGE_VERSION,
       platform: platform(),
       distribution: distribution(),
-      features: [BridgeFeatures.CustomRepos, BridgeFeatures.LitefinDev, ...(ctx.store ? [BridgeFeatures.ServerStore] : [])],
+      features: [
+        BridgeFeatures.CustomRepos,
+        BridgeFeatures.LitefinDev,
+        ...(ctx.splendid ? [BridgeFeatures.Splendid] : []),
+        ...(ctx.store ? [BridgeFeatures.ServerStore] : []),
+      ],
       ...(ctx.lan ? { lan: true } : {}),
     };
   },
@@ -403,6 +418,21 @@ export const handlers: HandlerMap = {
     }
     return { builtAt: time * 1000 };
   },
+
+  'splendid.list': (params, session, ctx) => splendidOf(ctx).list(params?.channel, { refresh: params?.refresh, trace: httpTraceFor(session) }),
+  'splendid.install': async ({ device, tag, opId, channel }, session, ctx) => {
+    const progress = progressFor(session, opId);
+    const { release, url, fetch } = await splendidOf(ctx).download(tag, channel, progress, httpTraceFor(session));
+    const build = release.build ? ` dev build #${release.build.number}` : '';
+    return installDownloadable(
+      sshFor(session, ctx),
+      device,
+      { id: SPLENDID_APP_ID, title: `Splendid ${release.version}${build}`, version: release.version, ipkUrl: url, sha256: release.asset.sha256 },
+      fetch,
+      progress,
+    );
+  },
+  'splendid.installed': ({ device }, session, ctx) => installedSplendid(sshFor(session, ctx), device),
 
   'repo.list': ({ refresh, repo }, session, { repos }) => repos.for(repo).list({ refresh, trace: httpTraceFor(session, true) }),
   'repo.image': ({ url, repo }, session, { repos }) => repos.for(repo).image(url, httpTraceFor(session, true)),

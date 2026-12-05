@@ -11,6 +11,7 @@ import { UploadStore } from './rpc/uploads.js';
 import { RepoClient } from './repo/repo.js';
 import { RepoRegistry } from './repo/registry.js';
 import { LitefinClient } from './litefin/litefin.js';
+import { SplendidClient } from './splendid/splendid.js';
 import { ShellSessions } from './shell/shells.js';
 import { forwardedProblem, isLanClient, limiterKey, PairingLimiter, viaCloudflare } from './lan.js';
 import { CfAccess, type AccessIdentity } from './cfaccess.js';
@@ -76,6 +77,7 @@ export function startServer(
 ): Promise<Server> {
   const repos = new RepoRegistry(repo);
   const litefinDev = new LitefinClient(config.litefinDevUrl, undefined, 'dev');
+  const splendid = new SplendidClient(config.splendidUrl);
   const lan = config.lan;
   // Storage (--store): every paired browser hears about each change, so they all show the same TVs.
   const store = config.storeDir ? new BridgeStore(config.storeDir) : undefined;
@@ -329,7 +331,7 @@ export function startServer(
         // other connections are counted too.
         if (limited) limiter.failed(key);
       }
-      const res = await dispatch(data.toString(), session, { token: config.token, pool, repos, litefin, litefinDev, lgeUrl: config.lgeUrl, dev: config.dev, lan: !!lan, store });
+      const res = await dispatch(data.toString(), session, { token: config.token, pool, repos, litefin, litefinDev, splendid, lgeUrl: config.lgeUrl, dev: config.dev, lan: !!lan, store });
       if (res && ws.readyState === ws.OPEN) ws.send(JSON.stringify(res));
       if (unauthed && session.authed) {
         uncount();
