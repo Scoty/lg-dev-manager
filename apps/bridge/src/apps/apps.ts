@@ -208,14 +208,100 @@ async function hbInstallVia(
   }
 }
 
+/**
+ * Homebrew Channel downloads every IPK to `/tmp/.hbchannel-incoming-<ms>.ipk` and never deletes it, whether the
+ * install worked or not (webos-homebrew-channel services/service.ts 'install'). /tmp is in RAM, so each install
+ * kept the package's size of the TV's memory until it restarted. The bridge removes them.
+ */
+const HB_INCOMING = /^\.hbchannel-incoming-(\d+)\.ipk$/;
+/** Leftovers this old are removed before an install too (from the Homebrew Channel app, or an earlier bridge). */
+export const HB_INCOMING_SWEEP_AGE_MS = 60 * 60_000;
+/** One Homebrew Channel install at a time per TV, so the file each one leaves is known. */
+const hbInstalls = new Map<string, Promise<unknown>>();
+
+function oneAtATime<T>(device: DeviceTarget, waiting: () => void, fn: () => Promise<T>): Promise<T> {
+  const key = `${device.host}:${device.port}`;
+  const before = hbInstalls.get(key);
+  if (before) waiting();
+  const run = (before ?? Promise.resolve()).then(fn, fn);
+  const settled = run.catch(() => {});
+  hbInstalls.set(key, settled);
+  void settled.then(() => {
+    if (hbInstalls.get(key) === settled) hbInstalls.delete(key);
+  });
+  return run;
+}
+
+/** Names of Homebrew Channel's downloads in /tmp (dot files: `ls -A`) with when each was started, in TV time. */
+async function hbIncoming(pool: SshRunner, device: DeviceTarget): Promise<{ name: string; ms: number }[]> {
+  const res = await pool.exec(device, 'ls -A /tmp', { timeoutMs: 20_000, maxOutput: 1024 * 1024 });
+  if (res.exitCode !== 0) return [];
+  return res.stdout
+    .split('\n')
+    .map((line) => HB_INCOMING.exec(line.trim()))
+    .filter((m): m is RegExpExecArray => !!m)
+    .map((m) => ({ name: m[0], ms: Number(m[1]) }));
+}
+
+async function removeIncoming(pool: SshRunner, device: DeviceTarget, names: string[]) {
+  for (const name of names.slice(0, 200)) await rmFile(pool, device, `/tmp/${name}`).catch(() => {});
+}
+
 /** `hbchannel.service/install` from a URL the TV downloads itself (hbChannelInstall in app-manager.service.ts). */
-async function hbInstallUrl(
+function hbInstallUrl(
   pool: SshRunner,
   device: DeviceTarget,
   ipkUrl: string,
   sha256: string | undefined,
   downloadText: string,
   progress?: Progress,
+) {
+  return oneAtATime(
+    device,
+    () => progress?.({ stage: 'install', text: 'Waiting for the other install on this TV to finish…' }),
+    async () => {
+      // Downloads older than an hour are leftovers; newer ones may still be in use by another installer.
+      const found = await hbIncoming(pool, device).catch(() => []);
+      const now = await tvNowMs(pool, device);
+      const stale = now === null ? [] : found.filter((f) => f.ms < now - HB_INCOMING_SWEEP_AGE_MS).map((f) => f.name);
+      await removeIncoming(pool, device, stale);
+      const before = new Set(found.map((f) => f.name));
+      let selfUpdate = false;
+      try {
+        await hbInstallUrlOnce(pool, device, ipkUrl, sha256, downloadText, progress, () => {
+          selfUpdate = true;
+        });
+      } finally {
+        // Homebrew Channel updating itself installs from its download after this returns: leave it for later.
+        if (!selfUpdate) {
+          const left = (await hbIncoming(pool, device).catch(() => [])).filter((f) => !before.has(f.name));
+          if (left.length) progress?.({ stage: 'cleanup', text: 'Cleaning up…' });
+          await removeIncoming(
+            pool,
+            device,
+            left.map((f) => f.name),
+          );
+        }
+      }
+    },
+  );
+}
+
+/** The TV's clock in ms (Homebrew Channel names its downloads by it), or null if it can't be read. */
+async function tvNowMs(pool: SshRunner, device: DeviceTarget): Promise<number | null> {
+  const res = await pool.exec(device, 'date +%s', { timeoutMs: 20_000 }).catch(() => null);
+  const seconds = Number(res?.stdout.trim());
+  return res?.exitCode === 0 && Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+}
+
+async function hbInstallUrlOnce(
+  pool: SshRunner,
+  device: DeviceTarget,
+  ipkUrl: string,
+  sha256: string | undefined,
+  downloadText: string,
+  progress: Progress | undefined,
+  selfUpdating: () => void,
 ) {
   progress?.({ stage: 'install', text: 'Homebrew Channel is installing…' });
   await lunaSubscribe(
@@ -234,6 +320,7 @@ async function hbInstallUrl(
       }
       if (msg.finished) return { done: true };
       // Updating Homebrew Channel itself: the service forks the update and exits without `finished`.
+      if (msg.statusText === 'Self-update' || msg.statusText === 'Self-update…') selfUpdating();
       if (msg.statusText === 'Self-update') return { done: true };
       if (msg.subscribed === false && msg.returnValue) return { done: true };
       const status = typeof msg.statusText === 'string' ? msg.statusText : undefined;

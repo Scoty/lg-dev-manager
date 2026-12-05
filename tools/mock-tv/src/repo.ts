@@ -228,6 +228,12 @@ export async function startMockRepo(
     if (path === '/api/repo.json/') return json(page(1));
     if (path === '/raw/repo') return res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(`﻿${JSON.stringify(page(1))}`);
     if (path === '/s/repo') return res.writeHead(302, { location: `http://localhost:${port}/raw/repo` }).end();
+    // A file of a GitHub release (/<owner>/<repo>/releases/download/<tag>/repo.json, or …/latest/download/…): its
+    // address never changes, and it redirects to a signed address that works for a few minutes.
+    if ((m = path.match(/^\/[\w.-]+\/[\w.-]+\/releases\/(?:latest\/download|download\/[\w.-]+)\/(repo|apps)\.json$/))) {
+      return res.writeHead(302, { location: `/release-assets/${m[1]}.json?se=${Date.now() + 300_000}&sig=mock-signature` }).end();
+    }
+    if (path === '/release-assets/repo.json' || path === '/release-assets/apps.json') return json(page(1));
     if ((m = path.match(/^\/api\/apps\/([\w.-]+)\/manifest\.json$/))) {
       const app = apps.find((a) => a.id === m![1] && a.manifestByUrl);
       if (!app) return notFound();

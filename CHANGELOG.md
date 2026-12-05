@@ -8,6 +8,17 @@
   (linked) and commit message. The page names the exact build on the TV, read from Splendid's own package, and says
   when a newer release or dev build is out. As with Litefin, the bridge reads the list itself and only downloads
   Splendid's own release files, checked against GitHub's checksums. The page needs a 2.2.0 bridge.
+- **Homebrew Channel installs no longer use up the TV's memory.** Homebrew Channel keeps every package it downloads in
+  `/tmp`, which is memory on a TV, until the TV restarts: a few installs of a big app could take hundreds of MB. The
+  bridge now deletes that file after each install it starts, and leftovers over an hour old (from the Homebrew Channel
+  app too) before the next one. Installs through Homebrew Channel run one at a time per TV.
+- **GitHub release addresses for custom repositories.** A `repo.json` attached to a GitHub release
+  (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed. Before,
+  the page offered to save the signed address GitHub redirects to, which stops working after a few minutes.
+- **The terminal after a lost connection.** When the page's connection to the bridge drops (a laptop going to sleep, a
+  proxy's idle timeout), the bridge ends that page's shells. Their tabs now start a new shell by themselves when the
+  connection is back, keeping what was on screen. Typing goes to the terminal again after Reconnect (it went nowhere,
+  and "/" opened the search). Enter in an ended shell starts a new one, and Ctrl+K in a terminal is the shell's.
 
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
   the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site

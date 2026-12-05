@@ -26,7 +26,9 @@ export function Layout() {
   const onKey = useCallback((e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    // In a terminal Ctrl+K is the shell's (it deletes to the end of the line); ⌘K still opens the search.
+    const inTerminal = !!target?.closest?.('.xterm');
+    if ((e.metaKey || (e.ctrlKey && !inTerminal)) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       setPalette((p) => !p);
     } else if (e.key === '/' && !typing) {

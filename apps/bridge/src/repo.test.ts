@@ -5,7 +5,7 @@ import { makeIconPng, MOCK_CUSTOM_REPO_APPS, startMockRepo, startMockTv, type Mo
 import type { DeviceTarget, OpProgress } from '@lgdm/protocol';
 import { findInstallLocation, hbChannelConfig, installFromRepo, listApps } from './apps/apps.js';
 import { imgSources, normalizePackage, plainText, RepoClient } from './repo/repo.js';
-import { clearDnsCache, finalUrl, isNonPublicAddress, resolveHost, safeGet } from './net/fetch.js';
+import { clearDnsCache, finalUrl, isGithubReleaseFile, isGithubReleaseHop, isNonPublicAddress, resolveHost, safeGet } from './net/fetch.js';
 import { sniffImage } from './net/image.js';
 import { githubRaw, RepoRegistry } from './repo/registry.js';
 import { RpcError } from './rpc/errors.js';
@@ -446,6 +446,26 @@ describe('custom repositories', () => {
     } finally {
       await toOfficial.close();
     }
+  });
+
+  it('keeps a GitHub release file’s own address, not the signed one it redirects to', async () => {
+    const reg = local();
+    const site = custom.url.replace(/\/api$/, '');
+    for (const release of [`${site}/Scoty/Splendid/releases/download/dev-b26-4d90d94/repo.json`, `${site}/o/r/releases/latest/download/repo.json`]) {
+      expect(await reg.check(release)).toMatchObject({ url: release, apps: 2 });
+      expect((await reg.for(release).list({ refresh: true })).packages.map((p) => p.id)).toEqual(['org.example.custom', 'org.example.custom2']);
+    }
+    // Outside the test rig only github.com's release addresses, and only their hop to GitHub's file host.
+    const file = new URL('https://github.com/Scoty/Splendid/releases/download/v0.1.0/repo.json');
+    expect(isGithubReleaseFile(file)).toBe(true);
+    expect(isGithubReleaseFile(new URL('https://github.com/o/r/releases/latest/download/repo.json'))).toBe(true);
+    expect(isGithubReleaseFile(new URL('https://github.com/o/r/releases/tag/v1'))).toBe(false);
+    expect(isGithubReleaseFile(new URL('https://example.com/o/r/releases/download/v1/repo.json'))).toBe(false);
+    expect(isGithubReleaseFile(new URL('http://github.com/o/r/releases/download/v1/repo.json'))).toBe(false);
+    const signed = new URL('https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sp=r&sig=x');
+    expect(isGithubReleaseHop(file, signed)).toBe(true);
+    expect(isGithubReleaseHop(file, new URL('https://example.com/repo.json'))).toBe(false);
+    expect(isGithubReleaseHop(new URL('https://github.com/o/r/blob/main/repo.json'), signed)).toBe(false);
   });
 
   it('follows a short link only over https to public addresses outside the test rig', async () => {

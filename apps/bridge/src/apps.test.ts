@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildAr, buildTar, fakeIpk, startMockTv, type MockTv } from '@lgdm/mock-tv';
 import type { DeviceTarget, OpProgress } from '@lgdm/protocol';
-import { appIcon, installIpk, launchApp, listApps, removeApp } from './apps/apps.js';
+import { HB_INCOMING_SWEEP_AGE_MS, appIcon, installIpk, launchApp, listApps, removeApp } from './apps/apps.js';
 import { deviceInfo, generateKey, storageInfo } from './devices/info.js';
 import { powerStateOf, tvPower } from './devices/power.js';
 import { RpcError } from './rpc/errors.js';
@@ -39,6 +39,7 @@ const collect = () => {
 };
 
 const tempFiles = (tv: MockTv) => [...tv.state.files.keys()].filter((f) => f.startsWith('/media/developer/temp/'));
+const hbDownloads = (tv: MockTv) => [...tv.state.files.keys()].filter((f) => f.startsWith('/tmp/.hbchannel-incoming-'));
 
 beforeAll(async () => {
   [devTv, streamTv, rootTv, noTunnelTv] = await Promise.all([
@@ -201,6 +202,34 @@ describe('install (Homebrew Channel)', () => {
       code: 'install_failed',
       message: 'Installation failed: -1: FAILED_IPKG_INSTALL',
     });
+  });
+
+  it("removes the download Homebrew Channel leaves in /tmp, whether the install worked or not", async () => {
+    await installIpk(pool, rooted(rootTv), 'hb2.ipk', fakeIpk('com.example.hb2', '1.0.0', 'HB App 2', 50_000));
+    await installIpk(pool, rooted(rootTv), 'bad.ipk', Buffer.from('nope')).catch(() => {});
+    expect(hbDownloads(rootTv)).toEqual([]);
+  });
+
+  it('sweeps hour-old Homebrew Channel downloads but not ones another installer may still use', async () => {
+    const old = `/tmp/.hbchannel-incoming-${Date.now() - HB_INCOMING_SWEEP_AGE_MS - 60_000}.ipk`;
+    const recent = `/tmp/.hbchannel-incoming-${Date.now() - 60_000}.ipk`;
+    rootTv.state.files.set(old, Buffer.from('old'));
+    rootTv.state.files.set(recent, Buffer.from('recent'));
+    await installIpk(pool, rooted(rootTv), 'hb3.ipk', fakeIpk('com.example.hb3'));
+    expect(hbDownloads(rootTv)).toEqual([recent]);
+    rootTv.state.files.delete(recent);
+  });
+
+  it('runs one Homebrew Channel install at a time on a TV', async () => {
+    const first = collect();
+    const second = collect();
+    const results = await Promise.all([
+      installIpk(pool, rooted(rootTv), 'a.ipk', fakeIpk('com.example.parallel.a', '1.0.0', 'A', 80_000), first.progress),
+      installIpk(pool, rooted(rootTv), 'b.ipk', fakeIpk('com.example.parallel.b', '1.0.0', 'B', 80_000), second.progress),
+    ]);
+    expect(results.map((r) => r.appId)).toEqual(['com.example.parallel.a', 'com.example.parallel.b']);
+    expect(second.events.map((e) => e.text)).toContain('Waiting for the other install on this TV to finish…');
+    expect(hbDownloads(rootTv)).toEqual([]);
   });
 
   it('falls back to the dev install when the TV refuses the tunnel', async () => {

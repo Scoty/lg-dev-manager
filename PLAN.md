@@ -157,6 +157,9 @@ accounts of its own, so the docs present it as "use with caution" (owner request
   with a malware warning and a must-tick acknowledgement; `repo.check` canonicalises what was typed to the index address
   (any `.json` name — `apps.json`, `repo.json`; a github.com `blob` link becomes its raw.githubusercontent.com address;
   a folder or site tries `apps.json`, `repo.json`, `api/apps.json`, `api/repo.json` — e.g. webosappclub.github.io) and refuses anything that isn't a readable repository.
+  A GitHub release file (`github.com/<owner>/<repo>/releases/download/<tag>/repo.json`, or `…/releases/latest/download/…`)
+  is kept as typed: it redirects to a signed address on GitHub's file host that works for minutes, and that one hop is
+  allowed for the repository's own files (`isGithubReleaseFile`, `isGithubReleaseHop` in `net/fetch.ts`).
   Homebrew Channel's whole format is read (frontend/views/DetailsPanel.js, baseurl.js): entries with only a
   `manifestUrl` get their manifest fetched while the index loads (6 at a time, up to 200, 256 KB each), relative
   `manifestUrl`/icon/screenshot addresses resolve against the index page and a relative `ipkUrl` against the manifest;
@@ -169,7 +172,10 @@ accounts of its own, so the docs present it as "use with caution" (owner request
   `repo` parameter. Test rig only: `LGDM_TEST_ALLOW_LOCAL_REPOS=1` lets the second mock repo (http on 127.0.0.1) in.
 - [x] Install / update / install beta from the repo (`apps.installFromRepo`): Homebrew Channel downloads the IPK on the TV; otherwise the bridge downloads it, checks the sha256 and dev-installs; refuses ids owned by LG Store / system apps (`findInstallLocation`)
 - [x] Compatibility check (webOS range, SoC list, root via `device.hbchannel`) with an “Install anyway” confirm; “update available” badges and Update buttons on the Installed page
-- [x] Homebrew Channel aware install path (`org.webosbrew.hbchannel.service/install`, IPK served over an SSH reverse tunnel), hbchannel removal flow
+- [x] Homebrew Channel aware install path (`org.webosbrew.hbchannel.service/install`, IPK served over an SSH reverse tunnel), hbchannel removal flow.
+  Homebrew Channel never deletes its download (`/tmp/.hbchannel-incoming-<ms>.ipk`, in RAM): the bridge runs one such
+  install at a time per TV and removes the file it left, and removes ones over an hour old (by the TV's clock) before
+  each install. Not after Homebrew Channel's own self-update, which installs from that file after answering.
 
 ### Files
 - [x] SFTP browser: list (owners, modes, symlink targets, read-only lock), navigate (breadcrumbs, typed path, back / forward / up / home), sort, create folder, delete (`rm -r`, confirmed), rename — `files.*`
@@ -178,7 +184,10 @@ accounts of its own, so the docs present it as "use with caution" (owner request
 - [x] Storage usage (developer partition, on the Apps page)
 
 ### Terminal
-- [x] Full PTY shell over SSH (xterm.js, own connection per shell), resize, multiple tabs on any TV, kept across page changes, reconnect — `shell.*`
+- [x] Full PTY shell over SSH (xterm.js, own connection per shell), resize, multiple tabs on any TV, kept across page changes, reconnect — `shell.*`.
+  Tabs whose shell ended because the page lost the bridge start a new one when it is back; Enter in an ended shell
+  starts a new one; the terminal gets the focus back when its shell opens; Ctrl+K in a terminal is the shell's, not
+  the search (⌘K still is).
 - [x] "Dumb" terminal fallback when the TV refuses a PTY (command + output + exit code), or on request
 
 ### Device info
