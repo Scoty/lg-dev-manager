@@ -256,6 +256,22 @@ async function removeIncoming(pool: SshRunner, device: DeviceTarget, names: stri
   for (const name of names.slice(0, 200)) await rmFile(pool, device, `/tmp/${name}`).catch(() => {});
 }
 
+/** Pauses between the tries of a step of the cleanup after an install. */
+export const CLEANUP_RETRY_MS = [1_000, 3_000];
+
+/**
+ * Runs a step of the cleanup after an install again while it gives null (the TV turned the command away, or the
+ * connection dropped): a skipped cleanup leaves the package's size of the TV's RAM taken until the hourly sweep.
+ */
+async function retried<T>(step: () => Promise<T | null>): Promise<T | null> {
+  for (const wait of [...CLEANUP_RETRY_MS, undefined]) {
+    const result = await step();
+    if (result !== null || wait === undefined) return result;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return null;
+}
+
 /**
  * Removes the download this install left: a name that was not in /tmp before it started and whose sha256 is the
  * package's. Anything else may be another installer's download in progress; it is swept once it is an hour old.
@@ -268,15 +284,26 @@ async function removeOwnIncoming(
   progress?: Progress,
 ) {
   if (!sha256) return;
-  const left = ((await hbIncoming(pool, device)) ?? []).filter((f) => !before.has(f.name));
+  const left = ((await retried(() => hbIncoming(pool, device))) ?? []).filter((f) => !before.has(f.name));
   if (!left.length) return;
   progress?.({ stage: 'cleanup', text: 'Cleaning up…' });
   const ours: string[] = [];
   for (const f of left.slice(0, HB_INCOMING_CHECKS)) {
-    const sum = await sha256sum(pool, device, `/tmp/${f.name}`).catch(() => null);
+    // '' when the TV has no sha256sum (nothing to retry); null when the command failed.
+    const sum = await retried(() =>
+      sha256sum(pool, device, `/tmp/${f.name}`)
+        .then((s) => s ?? '')
+        .catch(() => null),
+    );
     if (sum === sha256.toLowerCase()) ours.push(f.name);
   }
-  await removeIncoming(pool, device, ours);
+  for (const name of ours) {
+    await retried(() =>
+      rmFile(pool, device, `/tmp/${name}`)
+        .then(() => true)
+        .catch(() => null),
+    );
+  }
 }
 
 /** `hbchannel.service/install` from a URL the TV downloads itself (hbChannelInstall in app-manager.service.ts). */

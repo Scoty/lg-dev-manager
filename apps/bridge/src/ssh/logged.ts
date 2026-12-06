@@ -6,6 +6,12 @@ const MAX_LOG_OUTPUT = 8 * 1024;
 
 const targetOf = (t: DeviceTarget) => `${t.username}@${t.host}:${t.port}`;
 
+/** The console's error line: the message, and what the TV or ssh2 said when that adds something (why it was refused). */
+const errorText = (e: unknown) => {
+  const { message, detail } = e as Error & { detail?: unknown };
+  return typeof detail === 'string' && detail && detail !== message ? `${message} (${detail})` : message;
+};
+
 /** Text for the console: UTF-8 output, or a summary for binary data, capped at 8 KB. */
 function summarize(stdout: Buffer, stderr: Buffer): string | undefined {
   const parts: string[] = [];
@@ -61,7 +67,7 @@ export class LoggedSsh implements SshRunner {
       end({ exitCode: r.exitCode, output: summarize(r.stdout, r.stderr) });
       return r;
     } catch (e) {
-      end({ error: (e as Error).message });
+      end({ error: errorText(e) });
       throw e;
     }
   }
@@ -77,7 +83,7 @@ export class LoggedSsh implements SshRunner {
     try {
       ch = await this.pool.open(t, command);
     } catch (e) {
-      end({ error: (e as Error).message });
+      end({ error: errorText(e) });
       throw e;
     }
     const out: Buffer[] = [];
@@ -112,7 +118,7 @@ export class LoggedSsh implements SshRunner {
       end({ exitCode: 0 });
       return r;
     } catch (e) {
-      end({ error: (e as Error).message });
+      end({ error: errorText(e) });
       throw e;
     }
   }

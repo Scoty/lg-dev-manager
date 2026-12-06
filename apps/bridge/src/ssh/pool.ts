@@ -129,6 +129,19 @@ function lostConnection(e: unknown): RpcError {
   return new RpcError(DeviceErrorCodes.Unreachable, 'The connection to the TV was lost. Check that it is on, then try again.', (e as Error)?.message);
 }
 
+/**
+ * ssh2's errors for a command the TV turned away before it ran: it refused the channel, or the exec request on it. The
+ * command never started, so it can be sent again. Homebrew Channel's SSH server did this to the commands that followed
+ * an install, and the bridge's cleanup of the install's download in /tmp (RAM) was skipped.
+ */
+const NOT_STARTED = /^\(SSH\) Channel open failure|^Unable to exec$/;
+/** Pauses before a command the TV turned away is sent again, one per retry. */
+const REFUSED_RETRY_MS = [250, 1_000, 2_500];
+/** ssh2's error for a request still waiting when the connection closed. */
+const CONNECTION_CLOSED = /^No response from server$/;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function mapConnectError(e: Error & { level?: string; code?: string }, t: DeviceTarget): RpcError {
   const where = `${t.username}@${t.host}:${t.port}`;
   if (e.level === 'client-authentication') {
@@ -321,51 +334,41 @@ export class SshPool implements SshRunner {
       release();
       throw e;
     }
-    // Time spent waiting for a channel counts towards the command's timeout.
-    const remaining = Math.max(1_000, timeoutMs - (Date.now() - queued));
     try {
+      const stream = await this.start(client, command, entry, queued + timeoutMs);
+      // Time spent waiting for a channel, or for the TV to take the command, counts towards the command's timeout.
+      const remaining = Math.max(1_000, timeoutMs - (Date.now() - queued));
       return await new Promise<RawExecResult>((resolve, reject) => {
-        try {
-          client.exec(command, (err, stream) => {
-            if (err) {
-              reject(new RpcError(DeviceErrorCodes.CommandFailed, 'The TV did not accept the command.', err.message));
-              return;
-            }
-            const out: Buffer[] = [];
-            const errOut: Buffer[] = [];
-            let size = 0;
-            let overflow = false;
-            const timer = setTimeout(() => {
-              stream.close();
-              reject(new RpcError(DeviceErrorCodes.Timeout, `Command timed out after ${timeoutMs} ms.`));
-            }, remaining);
-            const push = (arr: Buffer[]) => (c: Buffer) => {
-              size += c.length;
-              if (size > limit) {
-                overflow = true;
-                stream.close();
-                return;
-              }
-              arr.push(c);
-            };
-            stream.on('data', push(out));
-            stream.stderr.on('data', push(errOut));
-            stream.on('close', (code: number | null) => {
-              clearTimeout(timer);
-              if (overflow) {
-                reject(new RpcError(DeviceErrorCodes.CommandFailed, `The command printed more than ${limit} bytes.`));
-                return;
-              }
-              resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(errOut), exitCode: typeof code === 'number' ? code : null });
-            });
-            // Only close stdin when we have input to send (like dev-manager-desktop's execute_command). Some
-            // commands watch stdin and quit on EOF — luna-send exits silently before the TV has answered.
-            if (opts.stdin !== undefined) stream.end(opts.stdin);
-          });
-        } catch (e) {
-          this.forget(entry);
-          reject(lostConnection(e));
-        }
+        const out: Buffer[] = [];
+        const errOut: Buffer[] = [];
+        let size = 0;
+        let overflow = false;
+        const timer = setTimeout(() => {
+          stream.close();
+          reject(new RpcError(DeviceErrorCodes.Timeout, `Command timed out after ${timeoutMs} ms.`));
+        }, remaining);
+        const push = (arr: Buffer[]) => (c: Buffer) => {
+          size += c.length;
+          if (size > limit) {
+            overflow = true;
+            stream.close();
+            return;
+          }
+          arr.push(c);
+        };
+        stream.on('data', push(out));
+        stream.stderr.on('data', push(errOut));
+        stream.on('close', (code: number | null) => {
+          clearTimeout(timer);
+          if (overflow) {
+            reject(new RpcError(DeviceErrorCodes.CommandFailed, `The command printed more than ${limit} bytes.`));
+            return;
+          }
+          resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(errOut), exitCode: typeof code === 'number' ? code : null });
+        });
+        // Only close stdin when we have input to send (like dev-manager-desktop's execute_command). Some
+        // commands watch stdin and quit on EOF — luna-send exits silently before the TV has answered.
+        if (opts.stdin !== undefined) stream.end(opts.stdin);
       });
     } finally {
       freeChannel();
@@ -424,17 +427,36 @@ export class SshPool implements SshRunner {
 
   /** `entry`: the pooled connection it runs on, forgotten if that turns out to be gone. */
   private async execChannel(client: Client, command: string, entry?: Entry): Promise<{ stream: ClientChannel; close: () => void }> {
-    const stream = await new Promise<ClientChannel>((resolve, reject) => {
-      try {
-        client.exec(command, (err, s) =>
-          err ? reject(new RpcError(DeviceErrorCodes.CommandFailed, 'The TV did not accept the command.', err.message)) : resolve(s),
-        );
-      } catch (e) {
-        if (entry) this.forget(entry);
-        reject(lostConnection(e));
-      }
-    });
+    const stream = await this.start(client, command, entry, Date.now() + 30_000);
     return { stream, close: () => stream.close() };
+  }
+
+  /**
+   * Start `command` and hand back its channel. When the TV turns it away before it ran (NOT_STARTED), it's sent again
+   * after a pause, while that fits before `deadline`. `entry`: the pooled connection it runs on, forgotten if that
+   * turns out to be gone.
+   */
+  private async start(client: Client, command: string, entry: Entry | undefined, deadline: number): Promise<ClientChannel> {
+    for (let attempt = 0; ; attempt++) {
+      const result = await new Promise<{ stream: ClientChannel } | { error: Error }>((resolve) => {
+        try {
+          client.exec(command, (err, stream) => resolve(err ? { error: err } : { stream }));
+        } catch (e) {
+          resolve({ error: lostConnection(e) });
+        }
+      });
+      if ('stream' in result) return result.stream;
+      const { error } = result;
+      if (error instanceof RpcError || CONNECTION_CLOSED.test(error.message)) {
+        if (entry) this.forget(entry);
+        throw error instanceof RpcError ? error : lostConnection(error);
+      }
+      const wait = REFUSED_RETRY_MS[attempt];
+      if (!NOT_STARTED.test(error.message) || wait === undefined || Date.now() + wait >= deadline) {
+        throw new RpcError(DeviceErrorCodes.CommandFailed, 'The TV did not accept the command.', error.message);
+      }
+      await pause(wait);
+    }
   }
 
   /**

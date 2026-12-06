@@ -51,6 +51,11 @@ export interface MockState {
    * still work), … `processing` is set while the TV turns off ("Request Power Off").
    */
   power: { state: string; processing?: string };
+  /**
+   * Turn away the next commands before they start, like a TV that refuses SSH channels for a moment: `sessions` refuses
+   * that many channel opens, `execs` that many exec requests on an opened channel. Each refusal counts one down.
+   */
+  refuse: { sessions: number; execs: number };
 }
 
 const DEV_APPS_DIR = '/media/developer/apps/usr/palm/applications';
@@ -192,6 +197,7 @@ export function createState(opts: {
     legacyCapture: opts.legacyCapture ?? false,
     debug: createDebugState(opts.username === 'root'),
     power: { state: 'Active' },
+    refuse: { sessions: 0, execs: 0 },
   };
   for (const app of opts.apps ?? MOCK_APPS) addApp(state, app);
   if (!state.hbchannel) state.apps = state.apps.filter((a) => a.id !== 'org.webosbrew.hbchannel');

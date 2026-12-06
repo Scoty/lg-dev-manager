@@ -127,7 +127,15 @@ export async function startMockTv(opts: MockTvOptions = {}): Promise<MockTv> {
 
     client.on('ready', () => {
       // Remote port forwarding: listen on the "TV's" loopback and tunnel connections back to the client.
+      // Forwards this connection asked for, by port: each stops on cancel-tcpip-forward or when the connection closes.
+      const listening = new Map<number, () => void>();
       client.on('request', (accept, reject, name, info) => {
+        if (name === 'cancel-tcpip-forward') {
+          const stop = listening.get((info as { bindPort: number }).bindPort);
+          if (!stop) return reject?.();
+          stop();
+          return accept?.();
+        }
         if (name !== 'tcpip-forward' || opts.forwarding === false) return reject?.();
         const { bindAddr, bindPort } = info as { bindAddr: string; bindPort: number };
         const srv = createNetServer((sock) => {
@@ -138,17 +146,27 @@ export async function startMockTv(opts: MockTvOptions = {}): Promise<MockTv> {
             sock.on('error', () => ch.close());
           });
         });
-        srv.listen(bindPort, '127.0.0.1', () => {
-          forwards.add(srv);
-          accept?.((srv.address() as AddressInfo).port);
-        });
-        client.once('close', () => {
+        let port = 0;
+        const stop = () => {
           srv.close();
           forwards.delete(srv);
+          listening.delete(port);
+          client.removeListener('close', stop);
+        };
+        srv.listen(bindPort, '127.0.0.1', () => {
+          port = (srv.address() as AddressInfo).port;
+          forwards.add(srv);
+          listening.set(port, stop);
+          accept?.(port);
         });
+        client.once('close', stop);
       });
 
-      client.on('session', (acceptSession) => {
+      client.on('session', (acceptSession, rejectSession) => {
+        if (state.refuse.sessions > 0) {
+          state.refuse.sessions--;
+          return rejectSession();
+        }
         const session = acceptSession();
         let pty: PtyInfo | null = null;
         let shell: ReturnType<typeof runInteractive> | null = null;
@@ -169,7 +187,11 @@ export async function startMockTv(opts: MockTvOptions = {}): Promise<MockTv> {
           if (opts.sftp === false) return rejectSftp();
           serveSftp(acceptSftp(), state);
         });
-        session.on('exec', (acceptExec, _reject, info) => {
+        session.on('exec', (acceptExec, rejectExec, info) => {
+          if (state.refuse.execs > 0) {
+            state.refuse.execs--;
+            return rejectExec();
+          }
           const stream = acceptExec();
           if (isSubscription(info.command)) {
             const ac = new AbortController();
