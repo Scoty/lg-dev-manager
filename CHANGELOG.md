@@ -14,6 +14,11 @@
   app too) before the next one. It deletes only the file with the package's checksum, so a download that another
   installer (a second bridge, the Homebrew Channel app) is still using is left alone. Installs through Homebrew Channel
   run one at a time per TV.
+- **Commands the TV turns away are sent again.** Homebrew Channel's SSH server sometimes refuses a command for a moment
+  (on an LG C4, the ones that came right after an install), so the bridge's cleanup of the install's download was
+  skipped and the package stayed in the TV's memory. A command the TV refuses before it starts is now sent again after a
+  short pause, up to three times, and each step of the cleanup is tried again too. The console shows why the TV
+  refused a command that still failed.
 - **GitHub release addresses for custom repositories.** A `repo.json` attached to a GitHub release
   (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed, and a
   short link or `www.github.com` address that leads to one saves the release address. Before, the page offered to save

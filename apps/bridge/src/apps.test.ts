@@ -262,6 +262,21 @@ describe('install (Homebrew Channel)', () => {
     for (const f of hbDownloads(rootTv)) rootTv.state.files.delete(f);
   });
 
+  it('still removes the download when the TV turns away the first listing after the install', async () => {
+    let listings = 0;
+    const runner: SshRunner = {
+      ...hooked(() => undefined),
+      exec: (t, c, o) =>
+        c === 'ls -A /tmp' && ++listings === 2
+          ? Promise.reject(new RpcError('command_failed', 'The TV did not accept the command.', 'Unable to exec'))
+          : pool.exec(t, c, o),
+    };
+    await installIpk(runner, rooted(rootTv), 'hb6.ipk', fakeIpk('com.example.hb6', '1.0.0', 'HB App 6', 30_000));
+    expect(rootTv.state.apps.some((a) => a.id === 'com.example.hb6')).toBe(true);
+    expect(listings).toBe(3);
+    expect(hbDownloads(rootTv)).toEqual([]);
+  });
+
   it('runs one Homebrew Channel install at a time on a TV', async () => {
     const first = collect();
     const second = collect();
