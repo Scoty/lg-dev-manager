@@ -11,7 +11,9 @@
 - **Homebrew Channel installs no longer use up the TV's memory.** Homebrew Channel keeps every package it downloads in
   `/tmp`, which is memory on a TV, until the TV restarts: a few installs of a big app could take hundreds of MB. The
   bridge now deletes that file after each install it starts, and leftovers over an hour old (from the Homebrew Channel
-  app too) before the next one. Installs through Homebrew Channel run one at a time per TV.
+  app too) before the next one. It deletes only the file with the package's checksum, so a download that another
+  installer (a second bridge, the Homebrew Channel app) is still using is left alone. Installs through Homebrew Channel
+  run one at a time per TV.
 - **GitHub release addresses for custom repositories.** A `repo.json` attached to a GitHub release
   (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed. Before,
   the page offered to save the signed address GitHub redirects to, which stops working after a few minutes.

@@ -174,8 +174,10 @@ accounts of its own, so the docs present it as "use with caution" (owner request
 - [x] Compatibility check (webOS range, SoC list, root via `device.hbchannel`) with an “Install anyway” confirm; “update available” badges and Update buttons on the Installed page
 - [x] Homebrew Channel aware install path (`org.webosbrew.hbchannel.service/install`, IPK served over an SSH reverse tunnel), hbchannel removal flow.
   Homebrew Channel never deletes its download (`/tmp/.hbchannel-incoming-<ms>.ipk`, in RAM): the bridge runs one such
-  install at a time per TV and removes the file it left, and removes ones over an hour old (by the TV's clock) before
-  each install. Not after Homebrew Channel's own self-update, which installs from that file after answering.
+  install at a time per TV address and removes the file it left (new since the install started and with the package's
+  sha256, so another installer's download is never touched; nothing if /tmp could not be listed first), and removes
+  ones over an hour old (by the TV's clock) before each install. Not after Homebrew Channel's own self-update, which
+  installs from that file after answering.
 
 ### Files
 - [x] SFTP browser: list (owners, modes, symlink targets, read-only lock), navigate (breadcrumbs, typed path, back / forward / up / home), sort, create folder, delete (`rm -r`, confirmed), rename — `files.*`

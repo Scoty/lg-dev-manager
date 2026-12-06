@@ -216,8 +216,14 @@ async function hbInstallVia(
 const HB_INCOMING = /^\.hbchannel-incoming-(\d+)\.ipk$/;
 /** Leftovers this old are removed before an install too (from the Homebrew Channel app, or an earlier bridge). */
 export const HB_INCOMING_SWEEP_AGE_MS = 60 * 60_000;
-/** One Homebrew Channel install at a time per TV, so the file each one leaves is known. */
+/**
+ * One Homebrew Channel install at a time per TV address, so a bridge's own installs never race each other. Other
+ * installers can't be serialised (the same TV saved under a second address, another bridge, the Homebrew Channel app),
+ * so the cleanup after an install removes only new downloads whose sha256 is the one it asked for.
+ */
 const hbInstalls = new Map<string, Promise<unknown>>();
+/** At most this many new downloads are checksummed after an install (each one is a sha256sum of an IPK on the TV). */
+const HB_INCOMING_CHECKS = 8;
 
 function oneAtATime<T>(device: DeviceTarget, waiting: () => void, fn: () => Promise<T>): Promise<T> {
   const key = `${device.host}:${device.port}`;
@@ -232,10 +238,13 @@ function oneAtATime<T>(device: DeviceTarget, waiting: () => void, fn: () => Prom
   return run;
 }
 
-/** Names of Homebrew Channel's downloads in /tmp (dot files: `ls -A`) with when each was started, in TV time. */
-async function hbIncoming(pool: SshRunner, device: DeviceTarget): Promise<{ name: string; ms: number }[]> {
-  const res = await pool.exec(device, 'ls -A /tmp', { timeoutMs: 20_000, maxOutput: 1024 * 1024 });
-  if (res.exitCode !== 0) return [];
+/**
+ * Names of Homebrew Channel's downloads in /tmp (dot files: `ls -A`) with when each was started, in TV time; null if
+ * /tmp could not be listed.
+ */
+async function hbIncoming(pool: SshRunner, device: DeviceTarget): Promise<{ name: string; ms: number }[] | null> {
+  const res = await pool.exec(device, 'ls -A /tmp', { timeoutMs: 20_000, maxOutput: 1024 * 1024 }).catch(() => null);
+  if (!res || res.exitCode !== 0) return null;
   return res.stdout
     .split('\n')
     .map((line) => HB_INCOMING.exec(line.trim()))
@@ -245,6 +254,29 @@ async function hbIncoming(pool: SshRunner, device: DeviceTarget): Promise<{ name
 
 async function removeIncoming(pool: SshRunner, device: DeviceTarget, names: string[]) {
   for (const name of names.slice(0, 200)) await rmFile(pool, device, `/tmp/${name}`).catch(() => {});
+}
+
+/**
+ * Removes the download this install left: a name that was not in /tmp before it started and whose sha256 is the
+ * package's. Anything else may be another installer's download in progress; it is swept once it is an hour old.
+ */
+async function removeOwnIncoming(
+  pool: SshRunner,
+  device: DeviceTarget,
+  before: Set<string>,
+  sha256: string | undefined,
+  progress?: Progress,
+) {
+  if (!sha256) return;
+  const left = ((await hbIncoming(pool, device)) ?? []).filter((f) => !before.has(f.name));
+  if (!left.length) return;
+  progress?.({ stage: 'cleanup', text: 'Cleaning up…' });
+  const ours: string[] = [];
+  for (const f of left.slice(0, HB_INCOMING_CHECKS)) {
+    const sum = await sha256sum(pool, device, `/tmp/${f.name}`).catch(() => null);
+    if (sum === sha256.toLowerCase()) ours.push(f.name);
+  }
+  await removeIncoming(pool, device, ours);
 }
 
 /** `hbchannel.service/install` from a URL the TV downloads itself (hbChannelInstall in app-manager.service.ts). */
@@ -261,26 +293,22 @@ function hbInstallUrl(
     () => progress?.({ stage: 'install', text: 'Waiting for the other install on this TV to finish…' }),
     async () => {
       // Downloads older than an hour are leftovers; newer ones may still be in use by another installer.
-      const found = await hbIncoming(pool, device).catch(() => []);
-      const now = await tvNowMs(pool, device);
-      const stale = now === null ? [] : found.filter((f) => f.ms < now - HB_INCOMING_SWEEP_AGE_MS).map((f) => f.name);
-      await removeIncoming(pool, device, stale);
-      const before = new Set(found.map((f) => f.name));
+      const found = await hbIncoming(pool, device);
+      if (found) {
+        const now = await tvNowMs(pool, device);
+        const stale = now === null ? [] : found.filter((f) => f.ms < now - HB_INCOMING_SWEEP_AGE_MS).map((f) => f.name);
+        await removeIncoming(pool, device, stale);
+      }
       let selfUpdate = false;
       try {
         await hbInstallUrlOnce(pool, device, ipkUrl, sha256, downloadText, progress, () => {
           selfUpdate = true;
         });
       } finally {
-        // Homebrew Channel updating itself installs from its download after this returns: leave it for later.
-        if (!selfUpdate) {
-          const left = (await hbIncoming(pool, device).catch(() => [])).filter((f) => !before.has(f.name));
-          if (left.length) progress?.({ stage: 'cleanup', text: 'Cleaning up…' });
-          await removeIncoming(
-            pool,
-            device,
-            left.map((f) => f.name),
-          );
+        // Homebrew Channel updating itself installs from its download after this returns: leave it for later. Without
+        // the list from before the install, nothing tells this install's download from another's: leave them too.
+        if (!selfUpdate && found) {
+          await removeOwnIncoming(pool, device, new Set(found.map((f) => f.name)), sha256, progress).catch(() => {});
         }
       }
     },
