@@ -178,3 +178,29 @@ test('terminal: a TV that refuses a PTY gets the simple shell', async ({ paired:
   await expect(page.locator('.term-dumb-entry').last()).toContainText('exit 127');
   expect(errors).toEqual([]);
 });
+
+test('terminal: the simple shell leaves the focus where it is when it comes back', async ({ paired: page, errors }) => {
+  const connections: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/rpc$/, (ws) => {
+    ws.connectToServer();
+    connections.push(ws);
+  });
+  await addRootedTv(page, 'No PTY Drop', NO_PTY_PORT);
+  await page.goto('/#/terminal');
+  await page.getByRole('button', { name: 'Open a terminal on No PTY Drop' }).click();
+  const command = page.locator('.term-dumb-form').getByLabel('Command');
+  await expect(command).toBeEnabled({ timeout: 30_000 });
+  await expect(command).toBeFocused();
+
+  // The user is elsewhere on the page when the connection drops and the shell comes back.
+  const elsewhere = page.locator('.d-sidebar').getByRole('link').first();
+  await elsewhere.focus();
+  await connections.at(-1)!.close();
+  // A second connection, and then a shell open on it: the field is enabled again only then.
+  await expect.poll(() => connections.length, { timeout: 20_000 }).toBe(2);
+  await expect(command).toBeEnabled({ timeout: 30_000 });
+  await expect(elsewhere).toBeFocused();
+  await expect(command).not.toBeFocused();
+  // The page logs the lost connection; nothing else.
+  expect(errors.filter((e) => !/WebSocket|bridge/i.test(e))).toEqual([]);
+});

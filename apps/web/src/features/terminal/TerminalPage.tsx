@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
 import { TvName } from '../../components/TvName';
 import '@xterm/xterm/css/xterm.css';
 import { PageHeader } from '../../components/PageHeader';
@@ -29,6 +29,8 @@ export function TerminalPage() {
   // A state-backed ref: the stage appears only once devices have loaded, and the effects must see that.
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const stage = { current: stageEl };
+  // The simple shell's tab last shown on this page: kept here because the simple shell unmounts while it reconnects.
+  const dumbShown = useRef<string | null>(null);
   const tabs = terminals.list;
   const current = terminals.active;
 
@@ -191,7 +193,7 @@ export function TerminalPage() {
                   {current.state === 'connecting' && !current.term && (
                     <div className="empty-state"><span className="spinner" /><p>Connecting to {current.deviceName}…</p></div>
                   )}
-                  {!current.pty && current.state !== 'connecting' && current.state !== 'failed' && <DumbShell tab={current} />}
+                  {!current.pty && current.state !== 'connecting' && current.state !== 'failed' && <DumbShell tab={current} shown={dumbShown} />}
                   <div ref={setStageEl} className={`term-stage${current.term ? '' : ' is-empty'}`} />
                   <TermKeys tab={current} />
                 </>
@@ -228,7 +230,7 @@ function EndedBanner({ tab }: { tab: Tab }) {
 }
 
 /** A shell without a PTY: type a command, see its output and exit code (DumbComponent in the original). */
-function DumbShell({ tab }: { tab: Tab }) {
+function DumbShell({ tab, shown }: { tab: Tab; shown: RefObject<string | null> }) {
   const [cmd, setCmd] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [pos, setPos] = useState(-1);
@@ -239,9 +241,15 @@ function DumbShell({ tab }: { tab: Tab }) {
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [tab.dumb]);
+  // Into the command field when this tab is shown, and when its shell is open again unless something else on the
+  // page has the focus (the field was gone meanwhile, which left the focus nowhere).
   useEffect(() => {
-    if (tab.state === 'open') input.current?.focus();
-  }, [tab.key, tab.state]);
+    if (tab.state !== 'open') return;
+    const focused = document.activeElement;
+    const newTab = shown.current !== tab.key;
+    shown.current = tab.key;
+    if (newTab || !focused || focused === document.body || input.current?.closest('.term-card')?.contains(focused)) input.current?.focus();
+  }, [tab.key, tab.state, shown]);
 
   const send = (e: FormEvent) => {
     e.preventDefault();

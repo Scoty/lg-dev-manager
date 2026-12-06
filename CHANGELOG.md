@@ -20,8 +20,9 @@
   the signed address GitHub redirects to, which stops working after a few minutes.
 - **The terminal after a lost connection.** When the page's connection to the bridge drops (a laptop going to sleep, a
   proxy's idle timeout), the bridge ends that page's shells. Their tabs, and tabs that were still connecting, now start
-  a new shell by themselves when the connection is back, keeping what was on screen. Typing goes to the terminal again after Reconnect (it went nowhere,
-  and "/" opened the search). Enter in an ended shell starts a new one, and Ctrl+K in a terminal is the shell's.
+  a new shell by themselves when the connection is back, keeping what was on screen. Typing goes to the terminal again
+  after Reconnect (it went nowhere, and "/" opened the search), but a shell that comes back leaves the focus alone when
+  it is in another part of the page. Enter in an ended shell starts a new one, and Ctrl+K in a terminal is the shell's.
 
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
   the system now follows it while the page is open, so a computer or phone that turns dark at sunset takes the site
