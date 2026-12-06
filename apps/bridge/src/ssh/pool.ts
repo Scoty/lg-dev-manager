@@ -135,6 +135,8 @@ function lostConnection(e: unknown): RpcError {
  * an install, and the bridge's cleanup of the install's download in /tmp (RAM) was skipped.
  */
 const NOT_STARTED = /^\(SSH\) Channel open failure|^Unable to exec$/;
+/** The TV refused an exec request on a channel it had opened (which stays open: see start()). */
+const UNABLE_TO_EXEC = /^Unable to exec$/;
 /** Pauses before a command the TV turned away is sent again, one per retry. */
 const REFUSED_RETRY_MS = [250, 1_000, 2_500];
 /** ssh2's error for a request still waiting when the connection closed. */
@@ -245,6 +247,13 @@ export class SshPool implements SshRunner {
   private forget(e: Entry) {
     clearTimeout(e.idle);
     if (this.entries.get(e.key) === e) this.entries.delete(e.key);
+  }
+
+  /** Take a connection out of the pool: new calls connect afresh, and it ends once the calls using it are done. */
+  private retire(e: Entry) {
+    this.forget(e);
+    if (e.busy > 0) e.closing = true;
+    else e.client.end();
   }
 
   /**
@@ -451,6 +460,10 @@ export class SshPool implements SshRunner {
         if (entry) this.forget(entry);
         throw error instanceof RpcError ? error : lostConnection(error);
       }
+      // An exec request the TV refused leaves its session channel open (ssh2 doesn't close it, nor hand it back), and
+      // those count against the TV's limit of sessions per connection. Retire the connection: nothing new starts on it,
+      // and it ends, with those sessions, as soon as what's running on it finishes.
+      if (entry && UNABLE_TO_EXEC.test(error.message)) this.retire(entry);
       const wait = REFUSED_RETRY_MS[attempt];
       if (!NOT_STARTED.test(error.message) || wait === undefined || Date.now() + wait >= deadline) {
         throw new RpcError(DeviceErrorCodes.CommandFailed, 'The TV did not accept the command.', error.message);
