@@ -2,7 +2,7 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SHELL_EXIT_EVENT, SHELL_OUTPUT_EVENT, ShellExit, ShellOutput, type DeviceTarget } from '@lgdm/protocol';
-import type { BridgeClient } from '../../bridge/client';
+import { BridgeError, type BridgeClient } from '../../bridge/client';
 import { describeError } from '../../components/ErrorAlert';
 import { openTerminalLink } from './links';
 import { copyText, randomId } from '../../lib/secureContext';
@@ -36,6 +36,8 @@ export interface Tab {
   pty: boolean;
   /** Ended because the connection to the bridge was lost: started again by itself once the bridge is back. */
   bridgeLost?: boolean;
+  /** Counts starts: a shell.open answer for an earlier one (the bridge came back meanwhile) is dropped. */
+  attempt?: number;
   client: BridgeClient;
   /** xterm host element, moved into the page while it is shown. */
   host: HTMLDivElement;
@@ -224,13 +226,16 @@ class TerminalStore {
   }
 
   private async start(tab: Tab, rows: number, cols: number) {
+    const attempt = (tab.attempt ?? 0) + 1;
+    tab.attempt = attempt;
+    const client = tab.client;
     tab.state = 'connecting';
     tab.note = undefined;
     this.changed();
     try {
-      const r = await tab.client.call('shell.open', { device: tab.device, rows, cols, pty: tab.pty }, 40_000);
-      if (!this.tabs.includes(tab)) {
-        tab.client.call('shell.close', { shellId: r.shellId }).catch(() => {});
+      const r = await client.call('shell.open', { device: tab.device, rows, cols, pty: tab.pty }, 40_000);
+      if (!this.tabs.includes(tab) || tab.attempt !== attempt) {
+        client.call('shell.close', { shellId: r.shellId }).catch(() => {});
         return;
       }
       tab.shellId = r.shellId;
@@ -240,10 +245,28 @@ class TerminalStore {
       if (r.pty) this.attachTerm(tab, rows, cols);
       else tab.dumb = [];
     } catch (e) {
+      if (!this.tabs.includes(tab) || tab.attempt !== attempt) return;
+      if (e instanceof BridgeError && e.code === 'disconnected') {
+        // The bridge connection dropped while the shell was opening: like an open shell's tab, this one starts again
+        // once the bridge is back (now, if it already is).
+        this.lose(tab);
+        this.changed();
+        if (this.current && this.current !== client) void this.restart(tab, this.current);
+        return;
+      }
       tab.state = 'failed';
       tab.note = describeError(e).message;
     }
     this.changed();
+  }
+
+  /** The bridge connection under `tab` was lost, and its shell with it. */
+  private lose(tab: Tab) {
+    if (tab.state === 'disconnected' && tab.bridgeLost) return;
+    tab.state = 'disconnected';
+    tab.bridgeLost = true;
+    tab.note = 'The connection to the bridge was lost.';
+    tab.term?.write(`\r\n\x1b[2m[${tab.note}]\x1b[0m\r\n`);
   }
 
   private attachTerm(tab: Tab, rows: number, cols: number) {
@@ -340,10 +363,7 @@ class TerminalStore {
     let any = false;
     for (const t of this.tabs) {
       if (t.client !== current && (t.state === 'open' || t.state === 'connecting')) {
-        t.state = 'disconnected';
-        t.bridgeLost = true;
-        t.note = 'The connection to the bridge was lost.';
-        t.term?.write(`\r\n\x1b[2m[${t.note}]\x1b[0m\r\n`);
+        this.lose(t);
         any = true;
       }
     }

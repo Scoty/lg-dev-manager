@@ -228,6 +228,8 @@ export async function startMockRepo(
     if (path === '/api/repo.json/') return json(page(1));
     if (path === '/raw/repo') return res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(`﻿${JSON.stringify(page(1))}`);
     if (path === '/s/repo') return res.writeHead(302, { location: `http://localhost:${port}/raw/repo` }).end();
+    // A short link to a GitHub release file on another site (the release address is what to keep).
+    if (path === '/s/release') return res.writeHead(302, { location: `http://localhost:${port}/o/r/releases/latest/download/repo.json` }).end();
     // A file of a GitHub release (/<owner>/<repo>/releases/download/<tag>/repo.json, or …/latest/download/…): its
     // address never changes, and it redirects to a signed address that works for a few minutes.
     if ((m = path.match(/^\/[\w.-]+\/[\w.-]+\/releases\/(?:latest\/download|download\/[\w.-]+)\/(repo|apps)\.json$/))) {

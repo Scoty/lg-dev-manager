@@ -5,7 +5,7 @@ import { makeIconPng, MOCK_CUSTOM_REPO_APPS, startMockRepo, startMockTv, type Mo
 import type { DeviceTarget, OpProgress } from '@lgdm/protocol';
 import { findInstallLocation, hbChannelConfig, installFromRepo, listApps } from './apps/apps.js';
 import { imgSources, normalizePackage, plainText, RepoClient } from './repo/repo.js';
-import { clearDnsCache, finalUrl, isGithubReleaseFile, isGithubReleaseHop, isNonPublicAddress, resolveHost, safeGet } from './net/fetch.js';
+import { clearDnsCache, finalUrl, getFollowing, isGithubReleaseFile, isGithubReleaseHop, isNonPublicAddress, resolveHost, safeGet } from './net/fetch.js';
 import { sniffImage } from './net/image.js';
 import { githubRaw, RepoRegistry } from './repo/registry.js';
 import { RpcError } from './rpc/errors.js';
@@ -455,6 +455,10 @@ describe('custom repositories', () => {
       expect(await reg.check(release)).toMatchObject({ url: release, apps: 2 });
       expect((await reg.for(release).list({ refresh: true })).packages.map((p) => p.id)).toEqual(['org.example.custom', 'org.example.custom2']);
     }
+    // A short link to a release file: the release file's address is kept, not the signed one at the end.
+    const viaShort = `${site.replace('127.0.0.1', 'localhost')}/o/r/releases/latest/download/repo.json`;
+    expect(await reg.check(`${site}/s/release`)).toMatchObject({ url: viaShort, apps: 2 });
+    expect((await reg.for(viaShort).list({ refresh: true })).packages).toHaveLength(2);
     // Outside the test rig only github.com's release addresses, and only their hop to GitHub's file host.
     const file = new URL('https://github.com/Scoty/Splendid/releases/download/v0.1.0/repo.json');
     expect(isGithubReleaseFile(file)).toBe(true);
@@ -466,6 +470,44 @@ describe('custom repositories', () => {
     expect(isGithubReleaseHop(file, signed)).toBe(true);
     expect(isGithubReleaseHop(file, new URL('https://example.com/repo.json'))).toBe(false);
     expect(isGithubReleaseHop(new URL('https://github.com/o/r/blob/main/repo.json'), signed)).toBe(false);
+  });
+
+  it('lets a repository’s GitHub release file redirect to GitHub’s file host, and nowhere else', async () => {
+    // Real GitHub can't be reached from the tests: fetch answers like it. Only `anyHost` skips the DNS check here.
+    const file = 'https://github.com/o/r/releases/download/v1/repo.json';
+    const blob = 'https://github.com/o/r/blob/main/repo.json';
+    const signed = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sp=r&sig=x';
+    const elsewhere = 'https://example.com/repo.json';
+    const index = () =>
+      new Response(JSON.stringify({ paging: { page: 1, count: 0, maxPage: 1, itemsTotal: 0 }, packages: [] }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    const redirectTo = (to: string) =>
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const href = input instanceof Request ? input.url : String(input);
+        if (href === to) return index();
+        if (init?.redirect === 'manual') return new Response(null, { status: 302, headers: { location: to } });
+        // redirect: 'follow' (the official repository's client): the answer names where it ended.
+        const res = index();
+        Object.defineProperty(res, 'url', { value: to });
+        return res;
+      });
+    try {
+      // Redirects followed by hand (a custom repository's files, safeGet with stayOn).
+      redirectTo(signed);
+      const followed = await getFollowing(file, 5_000, { stayOn: 'https://github.com', anyHost: true });
+      expect(followed.url.href).toBe(signed);
+      expect(followed.releaseFile?.href).toBe(file);
+      await expect(getFollowing(blob, 5_000, { stayOn: 'https://github.com', anyHost: true })).rejects.toThrow(/redirected to another site/);
+      // Redirects fetch follows (a repository whose origin is trusted).
+      expect((await new RepoClient(file, new UploadBudget()).list({ refresh: true })).packages).toEqual([]);
+      vi.restoreAllMocks();
+      redirectTo(elsewhere);
+      await expect(getFollowing(file, 5_000, { stayOn: 'https://github.com', anyHost: true })).rejects.toThrow(/redirected to another site/);
+      await expect(new RepoClient(file, new UploadBudget()).list({ refresh: true })).rejects.toThrow(/redirected to another site/);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('follows a short link only over https to public addresses outside the test rig', async () => {

@@ -7,7 +7,7 @@ import { deviceInfo, generateKey, storageInfo } from './devices/info.js';
 import { powerStateOf, tvPower } from './devices/power.js';
 import { RpcError } from './rpc/errors.js';
 import { checkUntrustedIpk, readIpkControl, siblingNamespace, untrustedIpkProblem } from './apps/ipk.js';
-import { SshPool } from './ssh/pool.js';
+import { SshPool, type ExecResult, type SshRunner } from './ssh/pool.js';
 import { putFile, readFile } from './ssh/transfer.js';
 
 const pool = new SshPool(1000);
@@ -37,6 +37,19 @@ const collect = () => {
   const events: Omit<OpProgress, 'opId'>[] = [];
   return { events, progress: (p: Omit<OpProgress, 'opId'>) => events.push(p) };
 };
+
+/** The shared pool, with `exec` answered by `hook` when it returns a result (and watched when it doesn't). */
+const hooked = (hook: (command: string) => ExecResult | undefined): SshRunner => ({
+  acquire: (t) => pool.acquire(t),
+  execRaw: (t, c, o) => pool.execRaw(t, c, o),
+  exec: (t, c, o) => {
+    const answer = hook(c);
+    return answer ? Promise.resolve(answer) : pool.exec(t, c, o);
+  },
+  open: (t, c) => pool.open(t, c),
+  sftp: (t) => pool.sftp(t),
+  traceOp: (t, k, l, fn) => pool.traceOp(t, k, l, fn),
+});
 
 const tempFiles = (tv: MockTv) => [...tv.state.files.keys()].filter((f) => f.startsWith('/media/developer/temp/'));
 const hbDownloads = (tv: MockTv) => [...tv.state.files.keys()].filter((f) => f.startsWith('/tmp/.hbchannel-incoming-'));
@@ -218,6 +231,35 @@ describe('install (Homebrew Channel)', () => {
     await installIpk(pool, rooted(rootTv), 'hb3.ipk', fakeIpk('com.example.hb3'));
     expect(hbDownloads(rootTv)).toEqual([recent]);
     rootTv.state.files.delete(recent);
+  });
+
+  it("leaves another installer's download that appears during an install", async () => {
+    // The same TV saved under a second address, another bridge or the Homebrew Channel app downloads at the same time.
+    const other = `/tmp/.hbchannel-incoming-${Date.now() + 5}.ipk`;
+    // It starts after the listing that comes before this install (the clock is read next).
+    const runner = hooked((command) => {
+      if (command === 'date +%s') rootTv.state.files.set(other, Buffer.from('another install'));
+      return undefined;
+    });
+    await installIpk(runner, rooted(rootTv), 'hb4.ipk', fakeIpk('com.example.hb4', '1.0.0', 'HB App 4', 30_000));
+    expect(rootTv.state.apps.some((a) => a.id === 'com.example.hb4')).toBe(true);
+    expect(hbDownloads(rootTv)).toEqual([other]);
+    rootTv.state.files.delete(other);
+  });
+
+  it('removes nothing new when /tmp could not be listed before the install', async () => {
+    const recent = `/tmp/.hbchannel-incoming-${Date.now() - 60_000}.ipk`;
+    rootTv.state.files.set(recent, Buffer.from('recent'));
+    let listings = 0;
+    const runner = hooked((command) =>
+      command === 'ls -A /tmp' && ++listings === 1 ? { stdout: '', stderr: 'ls: /tmp: Resource busy\n', exitCode: 1 } : undefined,
+    );
+    await installIpk(runner, rooted(rootTv), 'hb5.ipk', fakeIpk('com.example.hb5', '1.0.0', 'HB App 5', 30_000));
+    expect(rootTv.state.apps.some((a) => a.id === 'com.example.hb5')).toBe(true);
+    expect(hbDownloads(rootTv)).toContain(recent);
+    // This install's own download is left for the hourly sweep.
+    expect(hbDownloads(rootTv)).toHaveLength(2);
+    for (const f of hbDownloads(rootTv)) rootTv.state.files.delete(f);
   });
 
   it('runs one Homebrew Channel install at a time on a TV', async () => {

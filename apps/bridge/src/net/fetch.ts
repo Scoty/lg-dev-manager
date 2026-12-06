@@ -101,25 +101,32 @@ export async function safeGet(
 }
 
 /**
- * Where an address ends up after its redirects (a short link like tinyurl.com/…, a GitHub Pages address that moved).
- * Every hop must be https on a public address, like a custom repository itself; `testRig` (LGDM_TEST_ALLOW_LOCAL_REPOS)
- * allows http and local addresses. The answer's body is not read.
+ * The address to keep for `href`: where it ends up after its redirects (a short link like tinyurl.com/…, a GitHub
+ * Pages address that moved), or the first GitHub release file on the way (`www.github.com/…` and short links to one
+ * included), because the signed address a release file redirects to stops working after a few minutes. Every hop must
+ * be https on a public address, like a custom repository itself; `testRig` (LGDM_TEST_ALLOW_LOCAL_REPOS) allows http
+ * and local addresses. The answer's body is not read.
  */
 export async function finalUrl(href: string, timeoutMs: number, testRig = false): Promise<string> {
-  const { res, url } = await getFollowing(href, timeoutMs, { httpsOnly: !testRig, anyHost: testRig });
+  const { res, url, releaseFile } = await getFollowing(href, timeoutMs, { httpsOnly: !testRig, anyHost: testRig });
   await res.body?.cancel().catch(() => {});
-  return url.href;
+  return (releaseFile ?? url).href;
 }
 
-async function getFollowing(
+/**
+ * GET `href`, following its redirects by hand (exported for tests). `releaseFile`: the first hop that was a GitHub
+ * release file. `anyHost` (the test rig) skips the public-address checks.
+ */
+export async function getFollowing(
   href: string,
   timeoutMs: number,
   o: { trustedOrigin?: string; stayOn?: string; httpsOnly?: boolean; anyHost?: boolean; firstBytes?: number },
-): Promise<{ res: Response; url: URL }> {
+): Promise<{ res: Response; url: URL; releaseFile?: URL }> {
   const headers: Record<string, string> = { accept: '*/*', ...(o.firstBytes ? { range: `bytes=0-${o.firstBytes - 1}` } : {}) };
   const signal = AbortSignal.timeout(timeoutMs);
   let url = new URL(href);
   let from: URL | undefined;
+  let releaseFile: URL | undefined;
   for (let hop = 0; ; hop++) {
     // `stayOn`: a repository's own files — a redirect to another site is refused, not followed (GitHub's release
     // files, which redirect to GitHub's file host, are the one exception).
@@ -134,8 +141,9 @@ async function getFollowing(
     // Outside the trusted source the connection checks the address it actually uses (pinnedGet), so a host that
     // answers DNS with a public address for the check and 127.0.0.1 a moment later still can't reach this computer.
     const res = trusted ? await fetch(url, { redirect: 'manual', signal, headers }) : await pinnedGet(url, signal, headers);
+    if (!releaseFile && isGithubReleaseFile(url, o.anyHost)) releaseFile = url;
     const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
-    if (!location) return { res, url };
+    if (!location) return { res, url, ...(releaseFile ? { releaseFile } : {}) };
     await res.body?.cancel().catch(() => {});
     if (hop >= MAX_REDIRECTS) throw new RpcError(RepoErrorCodes.BadResponse, 'Too many redirects.', href);
     from = url;

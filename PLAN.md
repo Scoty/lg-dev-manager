@@ -158,8 +158,9 @@ accounts of its own, so the docs present it as "use with caution" (owner request
   (any `.json` name — `apps.json`, `repo.json`; a github.com `blob` link becomes its raw.githubusercontent.com address;
   a folder or site tries `apps.json`, `repo.json`, `api/apps.json`, `api/repo.json` — e.g. webosappclub.github.io) and refuses anything that isn't a readable repository.
   A GitHub release file (`github.com/<owner>/<repo>/releases/download/<tag>/repo.json`, or `…/releases/latest/download/…`)
-  is kept as typed: it redirects to a signed address on GitHub's file host that works for minutes, and that one hop is
-  allowed for the repository's own files (`isGithubReleaseFile`, `isGithubReleaseHop` in `net/fetch.ts`).
+  is kept as typed (or, behind a short link or `www.github.com`, the first release file on the way: `finalUrl`): it
+  redirects to a signed address on GitHub's file host that works for minutes, and that one hop is allowed for the
+  repository's own files (`isGithubReleaseFile`, `isGithubReleaseHop` in `net/fetch.ts`).
   Homebrew Channel's whole format is read (frontend/views/DetailsPanel.js, baseurl.js): entries with only a
   `manifestUrl` get their manifest fetched while the index loads (6 at a time, up to 200, 256 KB each), relative
   `manifestUrl`/icon/screenshot addresses resolve against the index page and a relative `ipkUrl` against the manifest;
@@ -174,8 +175,10 @@ accounts of its own, so the docs present it as "use with caution" (owner request
 - [x] Compatibility check (webOS range, SoC list, root via `device.hbchannel`) with an “Install anyway” confirm; “update available” badges and Update buttons on the Installed page
 - [x] Homebrew Channel aware install path (`org.webosbrew.hbchannel.service/install`, IPK served over an SSH reverse tunnel), hbchannel removal flow.
   Homebrew Channel never deletes its download (`/tmp/.hbchannel-incoming-<ms>.ipk`, in RAM): the bridge runs one such
-  install at a time per TV and removes the file it left, and removes ones over an hour old (by the TV's clock) before
-  each install. Not after Homebrew Channel's own self-update, which installs from that file after answering.
+  install at a time per TV address and removes the file it left (new since the install started and with the package's
+  sha256, so another installer's download is never touched; nothing if /tmp could not be listed first), and removes
+  ones over an hour old (by the TV's clock) before each install. Not after Homebrew Channel's own self-update, which
+  installs from that file after answering.
 
 ### Files
 - [x] SFTP browser: list (owners, modes, symlink targets, read-only lock), navigate (breadcrumbs, typed path, back / forward / up / home), sort, create folder, delete (`rm -r`, confirmed), rename — `files.*`
