@@ -19,8 +19,8 @@
   short link or `www.github.com` address that leads to one saves the release address. Before, the page offered to save
   the signed address GitHub redirects to, which stops working after a few minutes.
 - **The terminal after a lost connection.** When the page's connection to the bridge drops (a laptop going to sleep, a
-  proxy's idle timeout), the bridge ends that page's shells. Their tabs now start a new shell by themselves when the
-  connection is back, keeping what was on screen. Typing goes to the terminal again after Reconnect (it went nowhere,
+  proxy's idle timeout), the bridge ends that page's shells. Their tabs, and tabs that were still connecting, now start
+  a new shell by themselves when the connection is back, keeping what was on screen. Typing goes to the terminal again after Reconnect (it went nowhere,
   and "/" opened the search). Enter in an ended shell starts a new one, and Ctrl+K in a terminal is the shell's.
 
 - **Match the system, live.** The theme button is now a menu: Light, Dark and **Match the system** (the default). Matching
