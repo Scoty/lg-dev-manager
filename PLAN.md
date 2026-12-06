@@ -158,8 +158,9 @@ accounts of its own, so the docs present it as "use with caution" (owner request
   (any `.json` name — `apps.json`, `repo.json`; a github.com `blob` link becomes its raw.githubusercontent.com address;
   a folder or site tries `apps.json`, `repo.json`, `api/apps.json`, `api/repo.json` — e.g. webosappclub.github.io) and refuses anything that isn't a readable repository.
   A GitHub release file (`github.com/<owner>/<repo>/releases/download/<tag>/repo.json`, or `…/releases/latest/download/…`)
-  is kept as typed: it redirects to a signed address on GitHub's file host that works for minutes, and that one hop is
-  allowed for the repository's own files (`isGithubReleaseFile`, `isGithubReleaseHop` in `net/fetch.ts`).
+  is kept as typed (or, behind a short link or `www.github.com`, the first release file on the way: `finalUrl`): it
+  redirects to a signed address on GitHub's file host that works for minutes, and that one hop is allowed for the
+  repository's own files (`isGithubReleaseFile`, `isGithubReleaseHop` in `net/fetch.ts`).
   Homebrew Channel's whole format is read (frontend/views/DetailsPanel.js, baseurl.js): entries with only a
   `manifestUrl` get their manifest fetched while the index loads (6 at a time, up to 200, 256 KB each), relative
   `manifestUrl`/icon/screenshot addresses resolve against the index page and a relative `ipkUrl` against the manifest;

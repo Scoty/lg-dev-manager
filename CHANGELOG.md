@@ -15,8 +15,9 @@
   installer (a second bridge, the Homebrew Channel app) is still using is left alone. Installs through Homebrew Channel
   run one at a time per TV.
 - **GitHub release addresses for custom repositories.** A `repo.json` attached to a GitHub release
-  (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed. Before,
-  the page offered to save the signed address GitHub redirects to, which stops working after a few minutes.
+  (`github.com/…/releases/download/…/repo.json` or `…/releases/latest/download/repo.json`) is added as typed, and a
+  short link or `www.github.com` address that leads to one saves the release address. Before, the page offered to save
+  the signed address GitHub redirects to, which stops working after a few minutes.
 - **The terminal after a lost connection.** When the page's connection to the bridge drops (a laptop going to sleep, a
   proxy's idle timeout), the bridge ends that page's shells. Their tabs now start a new shell by themselves when the
   connection is back, keeping what was on screen. Typing goes to the terminal again after Reconnect (it went nowhere,

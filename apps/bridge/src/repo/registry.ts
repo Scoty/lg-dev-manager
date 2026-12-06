@@ -4,7 +4,7 @@ import { RepoErrorCodes } from '@lgdm/protocol';
 import { RpcError } from '../rpc/errors.js';
 import { bridgeUploadBudget, type UploadBudget } from '../rpc/uploads.js';
 import { RepoClient } from './repo.js';
-import { finalUrl, isGithubReleaseFile, isNonPublicAddress, type HttpTrace } from '../net/fetch.js';
+import { finalUrl, isNonPublicAddress, type HttpTrace } from '../net/fetch.js';
 
 const noTrace: HttpTrace = (_host, _what, run) => run();
 
@@ -112,8 +112,8 @@ export class RepoRegistry {
     const host = new URL(candidate).host;
     const resolved = await (trace ?? noTrace)(host, `GET ${candidate} (following redirects)`, () => finalUrl(candidate, 15_000, this.allowLocal));
     // A GitHub release file (…/releases/download/<tag>/repo.json) redirects to a signed address that works for
-    // minutes: the repository is the release address itself.
-    let target = isGithubReleaseFile(new URL(candidate), this.allowLocal) ? new URL(candidate) : new URL(resolved);
+    // minutes: finalUrl answers with the release address itself, also when a short link led there.
+    let target = new URL(resolved);
     target = githubRaw(target) ?? target;
     target.hash = '';
     this.assertNotOfficial(target.href);
