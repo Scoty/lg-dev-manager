@@ -247,6 +247,21 @@ describe('install (Homebrew Channel)', () => {
     rootTv.state.files.delete(other);
   });
 
+  it('leaves both downloads when another installer fetched the same package meanwhile (which is whose can’t be told)', async () => {
+    const ipk = fakeIpk('com.example.hb6', '1.0.0', 'HB App 6', 30_000);
+    const other = `/tmp/.hbchannel-incoming-${Date.now() + 5}.ipk`;
+    const runner = hooked((command) => {
+      if (command === 'date +%s') rootTv.state.files.set(other, ipk);
+      return undefined;
+    });
+    await installIpk(runner, rooted(rootTv), 'hb6.ipk', ipk);
+    expect(rootTv.state.apps.some((a) => a.id === 'com.example.hb6')).toBe(true);
+    // The other one is still there (its install may not have read it yet), and so is this install's: the hourly sweep.
+    expect(hbDownloads(rootTv)).toContain(other);
+    expect(hbDownloads(rootTv)).toHaveLength(2);
+    for (const f of hbDownloads(rootTv)) rootTv.state.files.delete(f);
+  });
+
   it('removes nothing new when /tmp could not be listed before the install', async () => {
     const recent = `/tmp/.hbchannel-incoming-${Date.now() - 60_000}.ipk`;
     rootTv.state.files.set(recent, Buffer.from('recent'));
