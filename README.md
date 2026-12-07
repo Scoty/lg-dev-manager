@@ -4,8 +4,8 @@ Manage LG webOS TVs from your browser — rooted (Homebrew Channel) or in Develo
 computer, phone or tablet at home with the bridge on a NAS or home server.
 
 - **Apps:** install and update apps from the webOS Homebrew repository, from [custom repositories](#custom-repositories)
-  you add (the same ones Homebrew Channel takes), or from an IPK file — and any build of
-  [Litefin](#litefin-in-one-click) in one click.
+  you add (the same ones Homebrew Channel takes), or from an IPK file. Any build of [Litefin](#litefin-in-one-click),
+  dev builds included, and of the [Splendid](#splendid-repo) launcher installs in one click.
 - **Files and shell:** browse, upload and download the TV's files, and open a terminal.
 - **The TV itself:** model and firmware, screenshots, Homebrew Channel updates and the Developer Mode session.
 - **Debug:** live system and kernel logs, log levels, crash reports and the luna bus monitor.
@@ -286,9 +286,9 @@ page to move them, or start the bridge with [`--store`](#options) to keep them o
 - **Devices** — network scan, add rooted or Developer Mode TVs (key fetched from the TV's key server, or a new key
   made for it), edit, test, export / import.
 - **Apps** — installed apps with update badges; install IPK files (drag and drop); the webOS **Homebrew repository**
-  with search, details, install and update; the **Litefin repo** with every webOS build of the latest releases
-  (see [below](#litefin-in-one-click)); the **Splendid repo** with the releases and per-change dev builds of the
-  [Splendid](https://github.com/Scoty/Splendid) launcher; and **custom repositories** you add yourself (see
+  with search, details, install and update; the **Litefin repo** with every webOS build of the latest releases and
+  dev builds (see [below](#litefin-in-one-click)); the **Splendid repo** with the releases and per-change dev builds
+  of the Splendid launcher (see [below](#splendid-repo)); and **custom repositories** you add yourself (see
   [below](#custom-repositories)).
 - **Files** — browse, upload, download, preview, rename, delete over SFTP.
 - **Terminal** — full shell in tabs, plus a simple mode for TVs without a terminal.
@@ -297,7 +297,8 @@ page to move them, or start the bridge with [`--store`](#options) to keep them o
 - **Debug** — live system log and kernel log, PmLog levels, crash reports, luna bus monitor (rooted TVs).
 - **Console** — every command the bridge runs on the TV, live, with the option to type your own.
 
-Light and dark themes, a command palette (⌘K / Ctrl K), and no analytics or tracking.
+Light and dark themes (or match your system's, switching when it does), a command palette (⌘K / Ctrl K), and no
+analytics or tracking.
 
 <a id="custom-repositories"></a>
 
@@ -339,11 +340,28 @@ downloading the right IPK by hand and installing it through the desktop webOS De
 
 - It lists the last five Litefin releases with every webOS build side by side, read straight from GitHub by the
   bridge (pre-releases are skipped).
-- It suggests the right build for the active TV from its webOS version, and shows which version is installed and
-  whether a newer one is out.
+- **Dev builds** lists the five newest builds of Litefin's development branch, one per change, from
+  [litefin-dev-builds](https://github.com/MoazSalem/litefin-dev-builds/releases), each with its build number, commit
+  and commit message. They aren't tested releases, so installing one asks first.
+- It suggests the right build for the active TV from its webOS version, and names the exact build on the TV — which
+  release or dev build, and which variant — even when many dev builds share a version, or says when it's none of the
+  listed ones (a build you compiled yourself, say). Nothing is stored for this: every file in a Litefin package carries
+  the moment it was built, the TV keeps it, and the bridge matches it against the packages on GitHub. So it also says
+  when a newer release or dev build is out.
 - **Install** downloads that build, checks it against GitHub's SHA-256 when one is published, and installs it on the TV
   — through Homebrew Channel on a rooted TV, or the Developer Mode installer otherwise. All builds are the same app,
   so switching builds or versions simply replaces it.
+
+<a id="splendid-repo"></a>
+
+## Splendid repo
+
+**Apps → Splendid repo** does the same for [Splendid](https://github.com/Scoty/Splendid), a fast launcher that can
+replace LG's Home: its last five releases (pre-releases included) and the five newest dev builds of its `main` branch,
+one per change, each with its commit and commit message. The page names the build on the TV (read from Splendid's own
+package), says when a newer release or dev build is out, and installs any of them in one click, checked against
+GitHub's SHA-256. Splendid itself needs webOS 6 or newer; using it as the TV's Home needs a rooted TV with webOS 10 or
+newer, and on a rooted TV it installs its players itself.
 
 <a id="how-it-works"></a>
 
@@ -370,8 +388,9 @@ Browsers can't open SSH connections, so the app comes in two parts:
   devices on your local network, at the addresses you set. Either way it accepts only the app's own pages and needs the
   pairing token. It keeps nothing on disk but that token — and, with `--store`, your TVs, repositories and screenshots.
   It offers fixed operations — list apps, install, read a log — never a general "connect anywhere" tunnel.
-- **Homebrew repository, Litefin and Splendid releases** are fetched by the bridge, so the site itself talks to no one but your
-  bridge. Downloads are checked against their published SHA-256 whenever one is published.
+- **The Homebrew repository and Litefin's and Splendid's releases and dev builds** are fetched by the bridge, so the
+  site itself talks to no one but your bridge. Downloads are checked against their published SHA-256 whenever one is
+  published.
 
 The bridge tells the site its version; when a newer one is out, the app says so and how to update: download the
 new app from the [releases](https://github.com/Scoty/lg-dev-manager/releases/latest), run
