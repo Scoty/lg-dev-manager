@@ -32,6 +32,21 @@ describe('commands the TV turns away before they start', () => {
     expect(tv.state.refuse.execs).toBe(0);
   });
 
+  it('retires the connection a refused exec request left a session open on, once the command is done', async () => {
+    await pool.exec(rooted(), 'true'); // a pooled connection to start from
+    const entries = (pool as unknown as { entries: Map<string, { client: import('ssh2').Client }> }).entries;
+    const before = [...entries.values()].find(Boolean)!.client;
+    const ended = new Promise<void>((resolve) => before.once('close', () => resolve()));
+    tv.state.refuse.execs = 2;
+    expect(await pool.exec(rooted(), 'echo retired')).toMatchObject({ stdout: 'retired\n', exitCode: 0 });
+    // The command still ran (on that connection), which is out of the pool straight away (not after the idle time)…
+    expect([...entries.values()].some((e) => e.client === before)).toBe(false);
+    // … and ends, taking the sessions ssh2 left open.
+    await ended;
+    // The next command gets a new connection.
+    expect(await pool.exec(rooted(), 'echo fresh')).toMatchObject({ stdout: 'fresh\n' });
+  });
+
   it('gives up after a few tries, and says why', async () => {
     tv.state.refuse.sessions = 10;
     const err = await pool.exec(rooted(), 'echo never').catch((e: unknown) => e);

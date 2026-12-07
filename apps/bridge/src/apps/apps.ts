@@ -219,7 +219,8 @@ export const HB_INCOMING_SWEEP_AGE_MS = 60 * 60_000;
 /**
  * One Homebrew Channel install at a time per TV address, so a bridge's own installs never race each other. Other
  * installers can't be serialised (the same TV saved under a second address, another bridge, the Homebrew Channel app),
- * so the cleanup after an install removes only new downloads whose sha256 is the one it asked for.
+ * so the cleanup after an install removes a new download only when it is the one new file with the package's sha256:
+ * with two, another installer is fetching the same package and either could be its.
  */
 const hbInstalls = new Map<string, Promise<unknown>>();
 /** At most this many new downloads are checksummed after an install (each one is a sha256sum of an IPK on the TV). */
@@ -273,8 +274,9 @@ async function retried<T>(step: () => Promise<T | null>): Promise<T | null> {
 }
 
 /**
- * Removes the download this install left: a name that was not in /tmp before it started and whose sha256 is the
- * package's. Anything else may be another installer's download in progress; it is swept once it is an hour old.
+ * Removes the download this install left: the one name that was not in /tmp before it started and whose sha256 is the
+ * package's. Anything else, or two such files (another installer fetched the same package meanwhile, and which is
+ * whose can't be told), may be another installer's download in progress: it is swept once it is an hour old.
  */
 async function removeOwnIncoming(
   pool: SshRunner,
@@ -297,6 +299,7 @@ async function removeOwnIncoming(
     );
     if (sum === sha256.toLowerCase()) ours.push(f.name);
   }
+  if (ours.length !== 1) return;
   for (const name of ours) {
     await retried(() =>
       rmFile(pool, device, `/tmp/${name}`)
